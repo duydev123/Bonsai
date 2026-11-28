@@ -1,17 +1,33 @@
-import { Route, Routes } from "react-router-dom"
-import Login from "./pages/Login"
-import Home from "./pages/Home"
-
+import { useEffect } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { Toaster } from "react-hot-toast";
+import Home from "./pages/Home";
+import Login from "./pages/Login";
+import { useAuthStore } from "./store/auth.store";
 
 const App = () => {
-  return (
-    <div className="w-screen h-screen">
-      <Routes>
-      <Route path="/login" element={<Login /> }/>
-      <Route path="/"element={<Home /> }/>
-    </Routes>
-    </div>
-  )
-}
+  const { token, checkAuth } = useAuthStore();
 
-export default App
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  return (
+    <div className="min-h-screen w-full">
+      <Toaster position="top-right" />
+      <Routes>
+        <Route
+          path="/"
+          element={token ? <Home /> : <Navigate to="/login" replace />}
+        />
+        <Route
+          path="/login"
+          element={token ? <Navigate to="/" replace /> : <Login />}
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </div>
+  );
+};
+
+export default App;

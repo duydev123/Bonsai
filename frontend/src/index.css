@@ -27,6 +27,12 @@ body {
     0 8px 16px -4px rgba(138, 54, 34, 0.14);
 }
 
+.card-shadow-static {
+  box-shadow:
+    0 16px 32px -10px rgba(138, 54, 34, 0.22),
+    0 6px 12px -4px rgba(138, 54, 34, 0.12);
+}
+
 .navbar-shadow {
   box-shadow:
     0 12px 26px -8px rgba(138, 54, 34, 0.2),

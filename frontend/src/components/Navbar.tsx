@@ -1,11 +1,16 @@
 import React from "react";
-import { Link, useLocation } from "react-router-dom";
-import { Sprout, LayoutDashboard, LogIn } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Sprout, LogOut, User } from "lucide-react";
+import { useAuthStore } from "../store/auth.store";
 
 const Navbar: React.FC = () => {
-  const location = useLocation();
-  const isHome = location.pathname === "/";
-  const isLogin = location.pathname === "/login";
+  const navigate = useNavigate();
+  const { user, logout } = useAuthStore();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
 
   return (
     <header className="w-full px-6 md:px-12 pt-6">
@@ -22,6 +27,22 @@ const Navbar: React.FC = () => {
           </span>
         </Link>
 
+        {user && (
+          <div className="flex items-center gap-3">
+            <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-100 text-sm font-medium text-neutral-700">
+              <User className="w-4 h-4 text-neutral-500" />
+              <span>{user.username}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-neutral-200 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
+        )}
       </nav>
     </header>
   );
