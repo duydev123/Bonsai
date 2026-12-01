@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-dotenv.config();
+dotenv.config({ path: new URL("../.env", import.meta.url) });
 
 import express from "express";
 import cors from "cors";
@@ -11,6 +11,7 @@ import { ConnectToMongoDB } from "./configs/db.js";
 import infoModel from "./modules/infos/info.model.js";
 import InfoRoute from "./modules/infos/info.route.js";
 import UserRoute from "./modules/users/user.route.js";
+import { GlobalErrorHandler } from "./utils/ErrorHandler.js";
 
 
 const PORT = process.env.PORT || 3000;
@@ -273,6 +274,8 @@ app.post("/api/device/mode", (req, res) => {
     message: `Đã gửi cấu hình chế độ (${mode}) thành công`,
   });
 });
+
+app.use(GlobalErrorHandler);
 
 // ============================== BOOTSTRAP ===========================
 ConnectToMongoDB();

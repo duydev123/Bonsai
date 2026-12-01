@@ -1,14 +1,9 @@
-import type { JwtPayload } from "jsonwebtoken";
-
-
-
+import type { CustomJwtPayload } from "../utils/token.js";
 
 declare global {
   namespace Express {
     interface Request {
-      user? : {
-        id: string,
-      } | JwtPayload | string | undefined;
+      user?: CustomJwtPayload;
     }
   }
 }

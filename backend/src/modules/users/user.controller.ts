@@ -1,47 +1,44 @@
 import type { Request, Response } from "express";
-import { AuthService, LoginService, RegisterService, } from "./user.service.js";
+import {
+  AuthService,
+  LoginService,
+  RegisterService,
+} from "./user.service.js";
 import { CatchAsync } from "../../utils/CatchAsync.js";
 import { SendResponse } from "../../utils/SendResponse.js";
-import type { CustomJwtPayload } from "../../utils/token.js";
+import { AppError } from "../../utils/ErrorHandler.js";
 import type { UserLogin, UserRegister } from "./types.js";
-
 
 export const Register = CatchAsync(async (req: Request, res: Response) => {
   const data = req.body as UserRegister;
-  const newUser = await RegisterService(data);
+  const result = await RegisterService(data);
   return SendResponse(res, {
     statusCode: 201,
-    msg: "Register successfully !",
-    data: newUser,
+    msg: "Đăng ký thành công!",
+    data: result,
   });
 });
-
-
 
 export const Login = CatchAsync(async (req: Request, res: Response) => {
   const data = req.body as UserLogin;
-  const User = await LoginService(data);
+  const result = await LoginService(data);
   return SendResponse(res, {
     statusCode: 200,
-    msg: "Login successfully !",
-    data: User,
+    msg: "Đăng nhập thành công!",
+    data: result,
   });
 });
-
-
 
 export const Auth = CatchAsync(async (req: Request, res: Response) => {
-  const { _id } = req.user as CustomJwtPayload;
-  const auth = await AuthService(_id);
+  const userId = req.user?._id;
+  if (!userId) {
+    throw new AppError("Phiên đăng nhập không hợp lệ", 401);
+  }
+
+  const user = await AuthService(userId);
   return SendResponse(res, {
     statusCode: 200,
-    msg: "Authencation successfully",
-    data: auth,
+    msg: "Xác thực thành công!",
+    data: user,
   });
 });
-
-
-
-
-
-

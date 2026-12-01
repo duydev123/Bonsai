@@ -1,9 +1,7 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/auth.store";
 
 const Login: React.FC = () => {
-  const navigate = useNavigate();
   const { login, register } = useAuthStore();
 
   const [isRegister, setIsRegister] = useState(false);
@@ -14,11 +12,11 @@ const Login: React.FC = () => {
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const ok = isRegister
-      ? await register({ username, email, password })
-      : await login({ email, password });
-
-    if (ok) navigate("/");
+    if (isRegister) {
+      await register({ username, email, password });
+    } else {
+      await login({ email, password });
+    }
   };
 
   return (

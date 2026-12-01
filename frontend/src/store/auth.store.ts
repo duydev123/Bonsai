@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import {
   TOKEN_KEY,
   checkAuthApi,
+  getStoredToken,
   loginApi,
   registerApi,
 } from "../services/auth.service";
@@ -19,12 +20,19 @@ interface AuthState {
   logout: () => void;
 }
 
-const getErrorMsg = (err: unknown, fallback: string) =>
-  axios.isAxiosError(err) ? err.response?.data?.msg || fallback : fallback;
+const getErrorMsg = (err: unknown, fallback: string) => {
+  if (axios.isAxiosError(err)) {
+    return err.response?.data?.msg || err.message || fallback;
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
+};
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
-  token: localStorage.getItem(TOKEN_KEY),
+  token: getStoredToken(),
 
   login: async (payload) => {
     try {
@@ -53,14 +61,20 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   checkAuth: async () => {
-    if (!localStorage.getItem(TOKEN_KEY)) return;
+    const currentToken = getStoredToken();
+    if (!currentToken) {
+      set({ user: null, token: null });
+      return;
+    }
 
     try {
       const user = await checkAuthApi();
-      set({ user });
+      set({ user, token: currentToken });
     } catch {
-      localStorage.removeItem(TOKEN_KEY);
-      set({ user: null, token: null });
+      if (localStorage.getItem(TOKEN_KEY) === currentToken) {
+        localStorage.removeItem(TOKEN_KEY);
+        set({ user: null, token: null });
+      }
     }
   },
 

@@ -1,55 +1,85 @@
-
+import bcrypt from "bcrypt";
 import { AppError } from "../../utils/ErrorHandler.js";
 import { CreateToken } from "../../utils/token.js";
-import type { UserLogin, UserRegister, UserResponse } from "./types.js";
-import {  UserModel } from "./user.model.js";
-import bcrypt from "bcrypt";
-
-
+import type {
+  AuthResponse,
+  UserLogin,
+  UserRegister,
+  UserResponse,
+} from "./types.js";
+import { UserModel } from "./user.model.js";
 
 export const RegisterService = async (
   data: UserRegister,
-): Promise<UserResponse> => {
-  const isExist = await UserModel.findOne({ email: data.email });
-  if (isExist) {
-    throw new AppError("Email was used", 400);
+): Promise<AuthResponse> => {
+  const username = data.username?.trim();
+  const email = data.email?.trim().toLowerCase();
+  const password = data.password;
+
+  if (!username || !email || !password) {
+    throw new AppError("Vui lòng nhập đầy đủ tên người dùng, email và mật khẩu", 400);
   }
-  const hashedPassword = await bcrypt.hash(data.password, 10);
+
+  if (password.length < 6) {
+    throw new AppError("Mật khẩu phải có ít nhất 6 ký tự", 400);
+  }
+
+  const existingEmail = await UserModel.findOne({ email });
+  if (existingEmail) {
+    throw new AppError("Email đã được sử dụng", 400);
+  }
+
+  const existingUsername = await UserModel.findOne({ username });
+  if (existingUsername) {
+    throw new AppError("Tên người dùng đã được sử dụng", 400);
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 10);
   const newUser = await UserModel.create({
-    username: data.username,
+    username,
+    email,
     password: hashedPassword,
-    email: data.email,
   });
+
   const userObj = newUser.toObject();
-  const token = CreateToken(userObj);
-  const { password, ...UserWithoutPassword } = userObj;
-  return UserWithoutPassword as UserResponse;
-};
-
-export const LoginService = async (data: UserLogin): Promise<UserResponse> => {
-  const isExist = await UserModel.findOne({ email: data.email }).select(
-    "-password",
-  );
-  if (!isExist) {
-    throw new AppError("Invalid Input", 400);
-  }
-  const user = isExist.toObject();
-
+  const { password: _password, ...userWithoutPassword } = userObj;
+  const user = userWithoutPassword as UserResponse;
   const token = CreateToken(user);
-  return user;
+
+  return { user, token };
 };
 
-export const AuthService = async (data: string): Promise<UserResponse> => {
+export const LoginService = async (data: UserLogin): Promise<AuthResponse> => {
+  const email = data.email?.trim().toLowerCase();
+  const password = data.password;
 
-  const isExist = await UserModel.findById(data).select("-password");
-  if (!isExist) {
-    throw new AppError("Invalid authencation", 401);
+  if (!email || !password) {
+    throw new AppError("Vui lòng nhập đầy đủ email và mật khẩu", 400);
   }
-  const user = isExist.toObject();
 
-  return user;
+  const existingUser = await UserModel.findOne({ email });
+  if (!existingUser) {
+    throw new AppError("Email hoặc mật khẩu không đúng", 401);
+  }
+
+  const isPasswordValid = await bcrypt.compare(password, existingUser.password);
+  if (!isPasswordValid) {
+    throw new AppError("Email hoặc mật khẩu không đúng", 401);
+  }
+
+  const userObj = existingUser.toObject();
+  const { password: _password, ...userWithoutPassword } = userObj;
+  const user = userWithoutPassword as UserResponse;
+  const token = CreateToken(user);
+
+  return { user, token };
 };
 
+export const AuthService = async (userId: string): Promise<UserResponse> => {
+  const existingUser = await UserModel.findById(userId).select("-password");
+  if (!existingUser) {
+    throw new AppError("Phiên đăng nhập không hợp lệ", 401);
+  }
 
-
-
+  return existingUser.toObject() as UserResponse;
+};

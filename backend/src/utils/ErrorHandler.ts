@@ -1,27 +1,33 @@
 import type { NextFunction, Request, Response } from "express";
 
-
 export class AppError extends Error {
   public statusCode: number;
 
   constructor(message: string, statusCode: number) {
-    super(message); 
+    super(message);
     this.statusCode = statusCode;
-    
+
     Error.captureStackTrace(this, this.constructor);
   }
 }
 
 export const GlobalErrorHandler = (
   err: any,
-  req: Request,
+  _req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction,
 ) => {
-  console.error('Error Handled:', err.message);
+  console.error("Error Handled:", err?.message || err);
 
-  return res.status(err.statusCode || 400).json({
+  if (err?.code === 11000) {
+    return res.status(400).json({
+      success: false,
+      msg: "Email hoặc tên người dùng đã tồn tại",
+    });
+  }
+
+  return res.status(err?.statusCode || 500).json({
     success: false,
-    msg: err.message || 'Internal Server Error',
+    msg: err?.message || "Lỗi máy chủ nội bộ",
   });
 };

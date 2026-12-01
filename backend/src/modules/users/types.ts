@@ -1,4 +1,5 @@
-import type { Document, HydratedDocument, Types } from "mongoose";
+import type { HydratedDocument } from "mongoose";
+import type { BaseDocument } from "../../types/global.types.js";
 
 export interface UserLogin {
   email: string;
@@ -15,14 +16,11 @@ export interface User {
   password: string;
 }
 
-export interface UserFollow {
-  follower_id: Types.ObjectId;
-  following_id: Types.ObjectId;
-}
-
 export type UserDocument = HydratedDocument<User>;
-export type UserFollowDocument = HydratedDocument<UserFollow>;
 
-export type UserResponse = Omit<User, "password">;
+export type UserResponse = Omit<User, "password"> & BaseDocument;
 
-
+export interface AuthResponse {
+  user: UserResponse;
+  token: string;
+}
