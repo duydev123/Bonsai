@@ -1,7 +1,8 @@
 import type { Request, Response } from "express";
 import { CatchAsync } from "../../utils/CatchAsync.js";
 import { SendResponse } from "../../utils/SendResponse.js";
-import { SaveInfoService, GetLatestInfoService } from "./info.service.js";
+import { SaveInfoService, GetLatestInfoService, GetChartHistoryService } from "./info.service.js";
+import { ParseChartQuery } from "./info.chart.js";
 import type { Info } from "./info.types.js";
 
 export const SaveInfo = CatchAsync(async (req: Request, res: Response) => {
@@ -20,6 +21,15 @@ export const GetLatestInfo = CatchAsync(async (req: Request, res: Response) => {
   return SendResponse(res, {
     statusCode: 200,
     msg: "Fetched telemetry history successfully!",
+    data,
+  });
+});
+
+export const GetChartHistory = CatchAsync(async (req: Request, res: Response) => {
+  const data = await GetChartHistoryService(ParseChartQuery(req.query));
+  return SendResponse(res, {
+    statusCode: 200,
+    msg: "Fetched chart history successfully!",
     data,
   });
 });
