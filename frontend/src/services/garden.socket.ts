@@ -1,7 +1,13 @@
 import { io } from "socket.io-client";
-import type { TelemetryData, PumpStateData } from "../types/garden";
+import type { TelemetryData, PumpStateData, DeviceSnapshot } from "../types/garden";
+import { BACKEND_URL } from "./api.config";
 
-export const socket = io("http://localhost:3000");
+// Chỉ kết nối sau khi đã đăng ký listener để không bỏ lỡ initial_state.
+export const socket = io(BACKEND_URL || undefined, {
+  autoConnect: false,
+  reconnectionDelay: 500,
+  reconnectionDelayMax: 3000,
+});
 
 // --- Lệnh điều khiển gửi lên Backend ---
 
@@ -24,31 +30,38 @@ export const setMode = (mode: "AUTO" | "MANUAL") => {
 };
 
 // --- Lắng nghe dữ liệu từ Backend ---
-export const initSocketEvents = (
-  onTelemetry: (data: TelemetryData) => void,
-  onPumpState: (data: PumpStateData) => void
-) => {
-  socket.on("telemetry", onTelemetry);
-  
-  // Khi Wokwi/Backend phản hồi trạng thái bơm và chế độ
-  socket.on("pump_state", onPumpState);
+interface SocketHandlers {
+  onTelemetry: (data: TelemetryData) => void;
+  onPumpState: (data: PumpStateData) => void;
+  onSnapshot: (data: DeviceSnapshot) => void;
+  onDeviceStatus: (data: { status: "online" | "offline" }) => void;
+  onConnection: (connected: boolean) => void;
+}
 
-  // Khi vừa kết nối, lấy trạng thái khởi tạo ban đầu
-  socket.on("initial_state", (data: any) => {
-    if (data.latestTelemetry) {
-      onTelemetry(data.latestTelemetry);
-    }
-    if (data.pumpStatus || data.pumpMode) {
-      onPumpState({
-        pump: data.pumpStatus || "OFF",
-        mode: data.pumpMode || "MANUAL",
-      });
-    }
-  });
+export const initSocketEvents = (handlers: SocketHandlers) => {
+  const onConnect = () => {
+    handlers.onConnection(true);
+    socket.emit("request_state");
+  };
+  const onDisconnect = () => handlers.onConnection(false);
+  socket.on("telemetry", handlers.onTelemetry);
+  socket.on("pump_state", handlers.onPumpState);
+  socket.on("initial_state", handlers.onSnapshot);
+  socket.on("device_status", handlers.onDeviceStatus);
+  socket.on("connect", onConnect);
+  socket.on("disconnect", onDisconnect);
+  socket.on("connect_error", onDisconnect);
+  if (socket.connected) onConnect();
+  else socket.connect();
 
   return () => {
-    socket.off("telemetry", onTelemetry);
-    socket.off("pump_state", onPumpState);
-    socket.off("initial_state");
+    socket.off("telemetry", handlers.onTelemetry);
+    socket.off("pump_state", handlers.onPumpState);
+    socket.off("initial_state", handlers.onSnapshot);
+    socket.off("device_status", handlers.onDeviceStatus);
+    socket.off("connect", onConnect);
+    socket.off("disconnect", onDisconnect);
+    socket.off("connect_error", onDisconnect);
+    socket.disconnect();
   };
 };

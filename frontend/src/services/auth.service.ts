@@ -1,4 +1,5 @@
 import axios from "axios";
+import { AUTH_API_URL } from "./api.config";
 import type {
   ApiResponse,
   AuthData,
@@ -19,7 +20,7 @@ export const getStoredToken = (): string | null => {
 };
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000/api/users",
+  baseURL: AUTH_API_URL,
 });
 
 api.interceptors.request.use((config) => {

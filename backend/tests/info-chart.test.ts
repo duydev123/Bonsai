@@ -23,6 +23,14 @@ const MockDatabaseState = (t: TestContext, value: number) => {
   return state;
 };
 
+test("chart ranges keep value labels readable while each persisted sample can refresh the open bucket", () => {
+  assert.deepEqual(CHART_RANGES, {
+    "1h": { durationMs: 3_600_000, bucketMs: 300_000 },
+    "24h": { durationMs: 86_400_000, bucketMs: 3_600_000 },
+    "7d": { durationMs: 604_800_000, bucketMs: 21_600_000 },
+  });
+});
+
 test("chart query uses defaults and rejects malformed or repeated parameters", () => {
   assert.deepEqual(ParseChartQuery({}, "garden-test"), { range: "24h", deviceId: "garden-test" });
   assert.deepEqual(ParseChartQuery({ range: "1h", deviceId: " garden-02 " }), {

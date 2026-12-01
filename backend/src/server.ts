@@ -9,6 +9,8 @@ import mqtt from "mqtt";
 
 import { ConnectToMongoDB } from "./configs/db.js";
 import infoModel from "./modules/infos/info.model.js";
+import { GetLatestTelemetryService, SaveTelemetryService } from "./modules/infos/info.service.js";
+import { TelemetryReceiver } from "./modules/infos/telemetry.js";
 import InfoRoute from "./modules/infos/info.route.js";
 import UserRoute from "./modules/users/user.route.js";
 import { GlobalErrorHandler } from "./utils/ErrorHandler.js";
@@ -26,17 +28,9 @@ const topicPumpSet = `garden/${DEVICE_ID}/pump/set`;
 const topicModeSet = `garden/${DEVICE_ID}/mode/set`;
 
 
-export interface TelemetryData {
-  deviceId?: string | undefined;
-  temperatureC?: number | undefined;
-  humidityPercent?: number | undefined;
-  updatedAt?: Date | undefined;
-}
-
 let espStatus: "online" | "offline" = "offline";
 let pumpStatus: "ON" | "OFF" = "OFF";
 let pumpMode: "MANUAL" | "AUTO" = "MANUAL";
-let latestTelemetry: TelemetryData | null = null;
 
 
 const app = express();
@@ -46,6 +40,32 @@ app.use(express.json());
 const httpServer = createHTTPServer(app);
 const io = new Server(httpServer, {
   cors: { origin: "*" },
+});
+
+const telemetry = new TelemetryReceiver({
+  deviceId: DEVICE_ID,
+  save: SaveTelemetryService,
+  onTelemetry: (sample) => io.emit("telemetry", sample),
+  onHistoryUpdated: (event) => io.emit("history_updated", event),
+  onSaveError: (error) => console.error("Lỗi khi lưu telemetry vào DB:", error instanceof Error ? error.message : error),
+});
+
+const getDeviceState = () => ({
+  deviceId: DEVICE_ID,
+  espStatus,
+  pumpStatus,
+  pumpMode,
+  latestTelemetry: telemetry.latest,
+  serverNow: new Date().toISOString(),
+});
+
+// Rebuild the last reading after a restart/reconnect without overwriting a newer live sample.
+infoModel.db.on("connected", () => {
+  void GetLatestTelemetryService(DEVICE_ID).then((sample) => {
+    if (sample) telemetry.restore(sample);
+  }).catch((error: unknown) => {
+    console.error("Không khôi phục được số đo gần nhất:", error instanceof Error ? error.message : error);
+  });
 });
 
 
@@ -127,31 +147,7 @@ client.on("message", async (topic, message) => {
     switch (topic) {
       case topicTelemetry: {
         const data = JSON.parse(message.toString());
-        const temp = parseFloat(data.temperatureC);
-        const hum = parseFloat(data.humidityPercent);
-
-        const device = (typeof data.deviceId === "string" ? data.deviceId : DEVICE_ID);
-
-        latestTelemetry = {
-          deviceId: device,
-          temperatureC: isNaN(temp) ? undefined : temp,
-          humidityPercent: isNaN(hum) ? undefined : hum,
-          updatedAt: new Date(),
-        };
-
-        // Bắn Socket realtime tới Frontend
-        io.emit("telemetry", latestTelemetry);
-
-        // Lưu vào MongoDB (nếu dữ liệu hợp lệ)
-        if (!isNaN(temp) && !isNaN(hum)) {
-          await infoModel.create({
-            deviceId: device,
-            temperature: temp,
-            moisture: hum,
-          }).catch((dbErr: any) => {
-            console.error("Lỗi khi lưu telemetry vào DB:", dbErr.message);
-          });
-        }
+        await telemetry.receive(data);
         break;
       }
 
@@ -191,12 +187,9 @@ io.on("connection", (socket) => {
   console.log(`Frontend socket connected: ${socket.id}`);
 
   // Gửi trạng thái ban đầu ngay khi client kết nối
-  socket.emit("initial_state", {
-    espStatus,
-    pumpStatus,
-    pumpMode,
-    latestTelemetry,
-  });
+  socket.emit("initial_state", getDeviceState());
+  // A page may register listeners after Socket.IO has already connected.
+  socket.on("request_state", () => socket.emit("initial_state", getDeviceState()));
 
   // Điều khiển bơm qua Socket
   socket.on("pump_control", (data: { pump: "ON" | "OFF"; maxRunSeconds?: number }) => {
@@ -237,13 +230,7 @@ app.use("/api/infos", InfoRoute);
 app.get("/api/device/status", (_req, res) => {
   res.json({
     statusCode: 200,
-    data: {
-      deviceId: DEVICE_ID,
-      espStatus,
-      pumpStatus,
-      pumpMode,
-      latestTelemetry,
-    },
+    data: getDeviceState(),
   });
 });
 
