@@ -18,7 +18,7 @@ export interface User {
 
 export type UserDocument = HydratedDocument<User>;
 
-export type UserResponse = Omit<User, "password"> & BaseDocument;
+export type UserResponse = Omit<User, "password">;
 
 export interface AuthResponse {
   user: UserResponse;
