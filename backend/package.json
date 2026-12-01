@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "nodemon --watch src --exec tsx src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test": "tsx --test tests/*.test.ts"
   },
   "license": "MIT",
   "type": "module",

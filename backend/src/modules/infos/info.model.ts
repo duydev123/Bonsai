@@ -9,6 +9,8 @@ const infoSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+infoSchema.index({ deviceId: 1, createdAt: -1 });
+
 const infoModel = mongoose.model("info", infoSchema);
 
 export default infoModel;
