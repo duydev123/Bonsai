@@ -1,7 +1,8 @@
 import infoModel from "./info.model.js";
 import { AppError } from "../../utils/ErrorHandler.js";
-import { BuildChartPipeline, CHART_RANGES } from "./info.chart.js";
+import { BuildChartPipeline, CHART_RANGES, ValidSensorSampleMatch } from "./info.chart.js";
 import type { ChartHistory, ChartQuery, Info } from "./info.types.js";
+import { NormalizeTelemetry, TelemetryToRecord, type TelemetryData } from "./telemetry.js";
 
 export const SaveInfoService = async (data: Info) => {
   return await infoModel.create({
@@ -13,6 +14,34 @@ export const SaveInfoService = async (data: Info) => {
 
 export const GetLatestInfoService = async (limit: number = 20) => {
   return await infoModel.find().sort({ createdAt: -1 }).limit(limit);
+};
+
+export const SaveTelemetryService = async (sample: TelemetryData) => {
+  if (infoModel.db.readyState !== 1) {
+    throw new AppError("Chưa kết nối cơ sở dữ liệu để lưu số đo", 503);
+  }
+  return await infoModel.create(TelemetryToRecord(sample));
+};
+
+export const GetLatestTelemetryService = async (deviceId: string): Promise<TelemetryData | null> => {
+  if (infoModel.db.readyState !== 1) return null;
+  const [record] = await infoModel.aggregate<{
+    deviceId: string;
+    temperature: number;
+    moisture: number;
+    createdAt: Date;
+  }>([
+    { $match: { deviceId, createdAt: { $lte: new Date() } } },
+    ValidSensorSampleMatch,
+    { $sort: { createdAt: -1 } },
+    { $limit: 1 },
+    { $project: { _id: 0, deviceId: 1, temperature: 1, moisture: 1, createdAt: 1 } },
+  ], { maxTimeMS: 10_000 });
+  return record ? NormalizeTelemetry({
+    deviceId: record.deviceId,
+    temperatureC: record.temperature,
+    humidityPercent: record.moisture,
+  }, deviceId, record.createdAt) : null;
 };
 
 interface ChartBucket {

@@ -3,9 +3,24 @@ import { AppError } from "../../utils/ErrorHandler.js";
 import type { ChartQuery, ChartRange } from "./info.types.js";
 
 export const CHART_RANGES: Record<ChartRange, { durationMs: number; bucketMs: number }> = {
-  "1h": { durationMs: 60 * 60 * 1000, bucketMs: 60 * 1000 },
-  "24h": { durationMs: 24 * 60 * 60 * 1000, bucketMs: 5 * 60 * 1000 },
-  "7d": { durationMs: 7 * 24 * 60 * 60 * 1000, bucketMs: 60 * 60 * 1000 },
+  "1h": { durationMs: 60 * 60 * 1000, bucketMs: 5 * 60 * 1000 },
+  "24h": { durationMs: 24 * 60 * 60 * 1000, bucketMs: 60 * 60 * 1000 },
+  "7d": { durationMs: 7 * 24 * 60 * 60 * 1000, bucketMs: 6 * 60 * 60 * 1000 },
+};
+
+export const ValidSensorSampleMatch: PipelineStage.Match = {
+  $match: {
+    $expr: {
+      $and: [
+        { $isNumber: "$temperature" },
+        { $gte: ["$temperature", -Number.MAX_VALUE] },
+        { $lte: ["$temperature", Number.MAX_VALUE] },
+        { $isNumber: "$moisture" },
+        { $gte: ["$moisture", 0] },
+        { $lte: ["$moisture", 100] },
+      ],
+    },
+  },
 };
 
 export const ParseChartQuery = (
@@ -37,20 +52,7 @@ export const BuildChartPipeline = (
   bucketMs: number,
 ): PipelineStage[] => [
   { $match: { deviceId, createdAt: { $gte: from, $lte: to } } },
-  {
-    $match: {
-      $expr: {
-        $and: [
-          { $isNumber: "$temperature" },
-          { $gte: ["$temperature", -Number.MAX_VALUE] },
-          { $lte: ["$temperature", Number.MAX_VALUE] },
-          { $isNumber: "$moisture" },
-          { $gte: ["$moisture", 0] },
-          { $lte: ["$moisture", 100] },
-        ],
-      },
-    },
-  },
+  ValidSensorSampleMatch,
   {
     $group: {
       _id: { $floor: { $divide: [{ $toLong: "$createdAt" }, bucketMs] } },

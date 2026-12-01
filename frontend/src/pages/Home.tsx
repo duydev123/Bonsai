@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { useGardenStore } from "../store/garden.store";
-import { socket } from "../services/garden.socket";
 import Navbar from "../components/Navbar";
+import SensorHistoryChart from "../components/SensorHistoryChart";
+import { formatDateTime, formatHumidity, formatTemperature, formatTime } from "../utils/dateTime";
+import { SENSOR_STALE_MS } from "../utils/telemetry";
 import {
   ThermometerSun,
   Droplets,
@@ -9,17 +11,19 @@ import {
   Power,
   PowerOff,
   SlidersHorizontal,
-  BarChart3,
   Wifi,
   WifiOff,
 } from "lucide-react";
-
-type TimeRange = "1h" | "24h" | "7d";
 
 const Home: React.FC = () => {
   const {
     temperature,
     humidity,
+    temperatureUpdatedAt,
+    humidityUpdatedAt,
+    deviceStatus,
+    isConnected,
+    serverOffsetMs,
     pump,
     mode,
     init,
@@ -28,38 +32,29 @@ const Home: React.FC = () => {
     changeMode,
   } = useGardenStore();
 
-  const [now, setNow] = useState<Date>(() => new Date());
-  const [isConnected, setIsConnected] = useState<boolean>(socket.connected);
-  const [timeRange, setTimeRange] = useState<TimeRange>("24h");
+  const [clientNow, setClientNow] = useState(() => Date.now());
 
   useEffect(() => {
     const cleanup = init();
-    const timer = setInterval(() => setNow(new Date()), 30000);
-
-    const handleConnect = () => setIsConnected(true);
-    const handleDisconnect = () => setIsConnected(false);
-
-    socket.on("connect", handleConnect);
-    socket.on("disconnect", handleDisconnect);
+    const timer = setInterval(() => setClientNow(Date.now()), 1000);
 
     return () => {
       cleanup();
       clearInterval(timer);
-      socket.off("connect", handleConnect);
-      socket.off("disconnect", handleDisconnect);
     };
   }, [init]);
 
-  const currentTime = now.toLocaleTimeString("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  const currentDate = now.toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  const serverNow = clientNow + serverOffsetMs;
+  const currentTime = formatTime(serverNow);
+  const sampleTimes = [temperatureUpdatedAt, humidityUpdatedAt].filter((value): value is string => value !== null);
+  const stale = sampleTimes.some((value) => serverNow - Date.parse(value) > SENSOR_STALE_MS);
+  const statusMessage = sampleTimes.length === 0
+    ? "Đang chờ dữ liệu cảm biến"
+    : deviceStatus === "offline"
+      ? "Thiết bị ngoại tuyến · đang hiển thị số đo cuối"
+      : stale
+        ? "Chưa nhận số đo mới (quá 15 giây)"
+        : "Số đo mới nhất · cập nhật khoảng 5 giây";
 
   const clampedHumidity =
     humidity !== null ? Math.max(0, Math.min(100, humidity)) : 0;
@@ -73,9 +68,12 @@ const Home: React.FC = () => {
         <section className="lg:col-span-5 flex flex-col gap-6">
 
           <div className="card-shadow bg-white rounded-2xl px-6 py-4 flex items-center justify-between gap-3">
-            <h1 className="text-lg md:text-xl font-semibold text-neutral-800">
-              Giám sát môi trường
-            </h1>
+            <div>
+              <h1 className="text-lg md:text-xl font-semibold text-neutral-800">Giám sát môi trường</h1>
+              <p data-testid="telemetry-status" role="status" className={`text-xs mt-1 ${stale || deviceStatus === "offline" ? "text-amber-700" : "text-neutral-500"}`}>
+                {statusMessage}
+              </p>
+            </div>
             <div className="flex items-center gap-3 text-xs text-neutral-500">
               <span
                 className={`inline-flex items-center gap-1 ${
@@ -88,10 +86,10 @@ const Home: React.FC = () => {
                   <WifiOff className="w-3.5 h-3.5" />
                 )}
                 <span className="hidden sm:inline">
-                  {isConnected ? "Đã kết nối" : "Mất kết nối"}
+                  {isConnected ? "Đã kết nối" : "Mất kết nối trực tiếp"}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1" title="Giờ Việt Nam (UTC+7), đồng bộ với máy chủ">
                 <Clock className="w-3.5 h-3.5" />
                 {currentTime}
               </span>
@@ -113,8 +111,8 @@ const Home: React.FC = () => {
               <div className="my-4">
                 {temperature !== null ? (
                   <div className="flex items-baseline gap-1 text-neutral-800">
-                    <span className="text-4xl font-semibold tracking-tight">
-                      {Math.round(temperature)}
+                    <span data-testid="temperature-value" className="text-4xl font-semibold tracking-tight">
+                      {formatTemperature(temperature)}
                     </span>
                     <span className="text-xl font-medium text-neutral-500">
                       °C
@@ -127,9 +125,11 @@ const Home: React.FC = () => {
                 )}
               </div>
 
-              <div className="pt-3 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-400">
-                <span>Cảm biến nhiệt độ</span>
-                <span>{currentTime}</span>
+              <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-start justify-between gap-1 text-xs text-neutral-500">
+                <span>Cập nhật</span>
+                <span data-testid="temperature-updated-at" className="text-right">
+                  {temperatureUpdatedAt ? formatDateTime(temperatureUpdatedAt) : "Chưa có số đo"}
+                </span>
               </div>
             </div>
 
@@ -149,8 +149,8 @@ const Home: React.FC = () => {
                   <div className="my-4">
                     {humidity !== null ? (
                       <div className="flex items-baseline gap-1 text-neutral-800">
-                        <span className="text-4xl font-semibold tracking-tight">
-                          {Math.round(humidity)}
+                        <span data-testid="humidity-value" className="text-4xl font-semibold tracking-tight">
+                          {formatHumidity(humidity)}
                         </span>
                         <span className="text-xl font-medium text-neutral-500">
                           %
@@ -172,7 +172,7 @@ const Home: React.FC = () => {
                       style={{
                         height:
                           humidity !== null
-                            ? `${Math.max(12, clampedHumidity)}%`
+                            ? `${clampedHumidity}%`
                             : "0%",
                       }}
                     />
@@ -180,9 +180,11 @@ const Home: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-400">
-                <span>Cảm biến độ ẩm</span>
-                <span>{currentDate}</span>
+              <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-start justify-between gap-1 text-xs text-neutral-500">
+                <span>Cập nhật</span>
+                <span data-testid="humidity-updated-at" className="text-right">
+                  {humidityUpdatedAt ? formatDateTime(humidityUpdatedAt) : "Chưa có số đo"}
+                </span>
               </div>
             </div>
           </div>
@@ -283,59 +285,8 @@ const Home: React.FC = () => {
         </section>
 
 
-        <section className="lg:col-span-7 flex flex-col h-full">
-          <div className="card-shadow bg-white rounded-3xl p-6 flex flex-col flex-1 min-h-[460px]">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-700">
-                  <BarChart3 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base md:text-lg font-semibold text-neutral-800">
-                    Biểu đồ lịch sử
-                  </h2>
-                  <p className="text-xs text-neutral-400">
-                    Theo dõi biến thiên độ ẩm đất & nhiệt độ theo thời gian
-                  </p>
-                </div>
-              </div>
-
-    
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100">
-                {(
-                  [
-                    { key: "1h", label: "1 giờ" },
-                    { key: "24h", label: "24 giờ" },
-                    { key: "7d", label: "7 ngày" },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setTimeRange(item.key)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      timeRange === item.key
-                        ? "bg-white text-neutral-800 soft-pill-shadow"
-                        : "text-neutral-500 hover:text-neutral-700"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-      
-            <div className="flex-1 rounded-2xl border-2 border-dashed border-neutral-200 bg-neutral-50/70 flex flex-col items-center justify-center p-8 text-center">
-              <BarChart3 className="w-10 h-10 text-neutral-300 mb-3" />
-              <p className="text-sm font-medium text-neutral-500">
-                Khu vực hiển thị biểu đồ Chart.js
-              </p>
-              <p className="text-xs text-neutral-400 mt-1">
-                Khoảng thời gian đang chọn: {timeRange}
-              </p>
-            </div>
-          </div>
+        <section className="lg:col-span-7 flex flex-col min-w-0">
+          <SensorHistoryChart />
         </section>
       </main>
     </div>

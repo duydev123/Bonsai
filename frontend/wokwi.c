@@ -2,8 +2,8 @@
  * Garden Controller - ESP32 + MQTT
  *
  * Sensors:
- *   - wokwi-ntc-temperature-sensor : nhiet do (analog, GPIO34 - ADC1)
- *   - wokwi-dht22                  : do am khong khi (digital, GPIO25)
+ *   - wokwi-dht22                  : nhiet do + do am khong khi (GPIO25)
+ *   - wokwi-ntc-temperature-sensor : nguon nhiet do tuy chon (GPIO34 - ADC1)
  * Actuator:
  *   - Relay/MOSFET bom             : GPIO27
  *
@@ -17,6 +17,7 @@
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <DHTesp.h>
+#include <cmath>
 
 // ============================== CONFIG ==============================
 
@@ -32,6 +33,10 @@ constexpr char DEVICE_ID[]     = "garden-01";
 constexpr uint8_t NTC_PIN  = 34;
 constexpr uint8_t DHT_PIN  = 25;
 constexpr uint8_t PUMP_PIN = 27;
+
+// Ban mo phong hien tai dieu chinh ca hai thanh tren DHT22.
+// Doi thanh false neu muon dung NTC doc lap de do nhiet do.
+constexpr bool TEMPERATURE_FROM_DHT22 = true;
 
 // --- NTC (theo docs.wokwi.com/parts/wokwi-ntc-temperature-sensor) ---
 // Module = NTC 10k noi tiep dien tro 10k. Docs dung 1023 (Arduino 10-bit),
@@ -116,18 +121,18 @@ float readNtcCelsius() {
   return 1.0f / (log(1.0f / ratio) / NTC_BETA + 1.0f / NTC_T0_KELVIN) - 273.15f;
 }
 
-// Chi lay do am tu DHT22 (nhiet do lay tu NTC).
-float readDhtHumidity() {
-  const TempAndHumidity data = dht.getTempAndHumidity();
-  if (dht.getStatus() != DHTesp::ERROR_NONE || isnan(data.humidity)) return NAN;
-  return constrain(data.humidity, 0.0f, 100.0f);
-}
-
 Reading readSensors() {
   Reading r;
-  r.temperatureC = readNtcCelsius();
-  r.humidity     = readDhtHumidity();
-  r.isValid      = !isnan(r.temperatureC) && !isnan(r.humidity);
+  // Doc DHT22 dung mot lan: nhiet do va do am thuoc cung mot mau.
+  const TempAndHumidity data = dht.getTempAndHumidity();
+  const bool dhtOk = dht.getStatus() == DHTesp::ERROR_NONE;
+  r.temperatureC = TEMPERATURE_FROM_DHT22
+    ? (dhtOk ? data.temperature : NAN)
+    : readNtcCelsius();
+  r.humidity = dhtOk && std::isfinite(data.humidity)
+    ? constrain(data.humidity, 0.0f, 100.0f)
+    : NAN;
+  r.isValid = std::isfinite(r.temperatureC) && std::isfinite(r.humidity);
   return r;
 }
 
@@ -202,7 +207,10 @@ void publishTelemetry(const Reading& r) {
 
   char buffer[128];
   serializeJson(doc, buffer);
-  mqtt.publish(topicTelemetry, buffer);
+  const bool sent = mqtt.publish(topicTelemetry, buffer);
+  Serial.printf("Telemetry [%s, %s]: %s\n",
+                TEMPERATURE_FROM_DHT22 ? "DHT22" : "NTC",
+                sent ? "sent" : "not sent", buffer);
 }
 
 // ============================== MQTT ================================
@@ -291,6 +299,8 @@ void connectWifi() {
 
 void setup() {
   Serial.begin(115200);
+  Serial.printf("Temperature source: %s\n",
+                TEMPERATURE_FROM_DHT22 ? "DHT22 (GPIO25)" : "NTC (GPIO34)");
 
   pinMode(PUMP_PIN, OUTPUT);
   digitalWrite(PUMP_PIN, LOW);   // an toan: bom tat khi khoi dong
@@ -320,7 +330,8 @@ void loop() {
   if (reading.isValid) {
     publishTelemetry(reading);
   } else {
-    Serial.println("Loi doc cam bien (NTC hoac DHT22).");
+    Serial.printf("Loi doc cam bien: temperatureC=%.1f, humidityPercent=%.1f\n",
+                  reading.temperatureC, reading.humidity);
   }
 
   if (autoCfg.isEnabled) runAutoMode(reading, now);
