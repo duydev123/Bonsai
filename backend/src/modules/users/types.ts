@@ -23,6 +23,6 @@ export interface UserFollow {
 export type UserDocument = HydratedDocument<User>;
 export type UserFollowDocument = HydratedDocument<UserFollow>;
 
-export type UserResponse = Omit<User, "password">;
+export type UserResponse = Omit<User, "password"> & { _id: Types.ObjectId };
 
 
