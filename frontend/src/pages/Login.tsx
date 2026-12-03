@@ -20,18 +20,23 @@ const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen card-shadow w-full bg-[#E69079] flex items-center justify-center px-6 py-10">
-      <div className="card-shadow-static bg-white rounded-2xl px-8 sm:px-10 py-9 sm:py-11 w-full max-w-110">
-        <h1 className="text-2xl sm:text-3xl font-medium text-neutral-700 text-center mb-8">
-          {isRegister ? "Đăng ký" : "Đăng nhập"}
-        </h1>
+    <div className="min-h-screen w-full canvas-bg flex items-center justify-center px-6 py-10">
+      <div className="card-shadow-static relative overflow-hidden rounded-3xl px-8 sm:px-10 py-9 sm:py-11 w-full max-w-[440px]">
+        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-[#E69079]/18 blur-2xl" />
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <div className="relative text-center mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold text-neutral-950 tracking-tight">
+            {isRegister ? "Đăng ký" : "Đăng nhập"}
+          </h1>
+          <div className="h-[2.5px] w-14 mx-auto mt-3 rounded-full bg-gradient-to-r from-[#C85F45] to-[#E69079]" />
+        </div>
+
+        <form onSubmit={handleSubmit} className="relative flex flex-col gap-5">
           {isRegister && (
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="auth-username"
-                className="text-sm font-medium text-neutral-700"
+                className="text-sm font-semibold text-neutral-800"
               >
                 Tên người dùng:
               </label>
@@ -42,7 +47,7 @@ const Login: React.FC = () => {
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Nhập tên người dùng"
                 autoComplete="username"
-                className="w-full px-4 py-3 rounded-lg border border-neutral-200 text-sm text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
+                className="w-full px-4 py-3 rounded-xl bg-[#FAF7F5] border border-neutral-300/80 inset-well text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
                 required
               />
             </div>
@@ -51,7 +56,7 @@ const Login: React.FC = () => {
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="auth-email"
-              className="text-sm font-medium text-neutral-700"
+              className="text-sm font-semibold text-neutral-800"
             >
               Email:
             </label>
@@ -62,7 +67,7 @@ const Login: React.FC = () => {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Nhập email"
               autoComplete="email"
-              className="w-full px-4 py-3 rounded-lg border border-neutral-200 text-sm text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
+              className="w-full px-4 py-3 rounded-xl bg-[#FAF7F5] border border-neutral-300/80 inset-well text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
               required
             />
           </div>
@@ -70,7 +75,7 @@ const Login: React.FC = () => {
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="auth-password"
-              className="text-sm font-medium text-neutral-700"
+              className="text-sm font-semibold text-neutral-800"
             >
               Mật khẩu:
             </label>
@@ -84,12 +89,12 @@ const Login: React.FC = () => {
               }
               autoComplete={isRegister ? "new-password" : "current-password"}
               minLength={isRegister ? 6 : undefined}
-              className="w-full px-4 py-3 rounded-lg border border-neutral-200 text-sm text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
+              className="w-full px-4 py-3 rounded-xl bg-[#FAF7F5] border border-neutral-300/80 inset-well text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
               required
             />
           </div>
 
-          <label className="inline-flex items-center gap-2 text-sm text-neutral-600 cursor-pointer select-none w-fit -mt-1">
+          <label className="inline-flex items-center gap-2 text-sm font-medium text-neutral-700 cursor-pointer select-none w-fit -mt-1">
             <input
               type="checkbox"
               checked={showPassword}
@@ -101,18 +106,18 @@ const Login: React.FC = () => {
 
           <button
             type="submit"
-            className="mt-1 w-full py-3.5 px-4 rounded-lg bg-[#C85F45] hover:bg-[#B45038] text-white text-sm font-semibold tracking-wider uppercase transition-colors cursor-pointer"
+            className="mt-1 w-full py-3.5 px-4 rounded-xl bg-[#C85F45] hover:bg-[#B45038] text-white text-[15px] font-semibold tracking-wider uppercase shadow-[0_8px_18px_-4px_rgba(180,80,56,0.45),inset_0_1px_0_rgba(255,255,255,0.25)] active:scale-[0.98] transition-all cursor-pointer"
           >
             {isRegister ? "Đăng ký" : "Đăng nhập"}
           </button>
         </form>
 
-        <div className="mt-7 text-center text-sm text-neutral-600">
+        <div className="relative mt-7 pt-5 border-t border-neutral-200/80 text-center text-sm text-neutral-600">
           {isRegister ? "Đã có tài khoản? " : "Chưa có tài khoản? "}
           <button
             type="button"
             onClick={() => setIsRegister((prev) => !prev)}
-            className="font-medium text-[#C85F45] hover:text-[#A9462F] hover:underline transition-colors cursor-pointer"
+            className="font-semibold text-[#C85F45] hover:text-[#A9462F] hover:underline transition-colors cursor-pointer"
           >
             {isRegister ? "Đăng nhập" : "Đăng ký"}
           </button>

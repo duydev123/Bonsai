@@ -49,6 +49,7 @@ const Home: React.FC = () => {
   const currentTime = formatTime(serverNow);
   const sampleTimes = [temperatureUpdatedAt, humidityUpdatedAt].filter((value): value is string => value !== null);
   const stale = sampleTimes.some((value) => serverNow - Date.parse(value) > SENSOR_STALE_MS);
+  const isChipHealthy = sampleTimes.length > 0 && deviceStatus !== "offline" && !stale;
   const statusMessage = sampleTimes.length === 0
     ? "Đang chờ dữ liệu cảm biến"
     : deviceStatus === "offline"
@@ -61,71 +62,91 @@ const Home: React.FC = () => {
     humidity !== null ? Math.max(0, Math.min(100, humidity)) : 0;
 
   return (
-    <div className="min-h-screen w-full bg-[#E69079] flex flex-col">
+    <div className="min-h-screen w-full canvas-bg flex flex-col">
       <Navbar />
 
       <main className="w-full max-w-7xl mx-auto px-6 md:px-12 pt-6 pb-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <section className="lg:col-span-5 flex flex-col gap-6">
-          <div className="card-shadow bg-white rounded-3xl px-6 py-5 flex flex-col gap-3">
+          {/* Thẻ Giám sát môi trường */}
+          <div className="card-shadow rounded-3xl px-6 py-5 flex flex-col gap-3.5">
             <div className="flex items-center justify-between gap-3">
-              <h1 className="text-xl md:text-2xl font-semibold text-neutral-800">
+              <h1 className="text-xl md:text-2xl font-bold text-neutral-950 tracking-tight">
                 Giám sát môi trường
               </h1>
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-neutral-500 shrink-0">
-                <Clock className="w-4 h-4" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-300/80 inset-well text-sm font-semibold text-neutral-800 tabular-nums shrink-0">
+                <Clock className="w-3.5 h-3.5 text-neutral-700" />
                 {currentTime}
               </span>
             </div>
 
-            <div className="pt-3 border-t border-neutral-100 flex flex-col gap-2 text-sm">
+            <div className="rounded-2xl bg-[#F5F1EE] border border-neutral-300/70 inset-well px-4 py-3 flex flex-col gap-2 text-sm">
               <div
                 data-testid="telemetry-status"
                 role="status"
-                className={`inline-flex items-center gap-2 ${
-                  stale || deviceStatus === "offline"
-                    ? "text-amber-700"
-                    : "text-emerald-700"
+                className={`inline-flex items-center gap-2.5 font-semibold ${
+                  isChipHealthy ? "text-emerald-900" : "text-amber-900"
                 }`}
               >
+                <span className="relative flex h-2.5 w-2.5 shrink-0">
+                  {isChipHealthy && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-60" />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                      isChipHealthy ? "bg-emerald-600" : "bg-amber-600"
+                    }`}
+                  />
+                </span>
                 <Cpu className="w-4 h-4 shrink-0" />
                 <span>{statusMessage}</span>
               </div>
 
               <div
-                className={`inline-flex items-center gap-2 ${
-                  isConnected ? "text-emerald-700" : "text-neutral-400"
+                className={`inline-flex items-center gap-2.5 font-semibold ${
+                  isConnected ? "text-emerald-900" : "text-neutral-700"
                 }`}
               >
+                <span
+                  className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+                    isConnected ? "bg-emerald-600" : "bg-neutral-400"
+                  }`}
+                />
                 {isConnected ? (
                   <Wifi className="w-4 h-4 shrink-0" />
                 ) : (
                   <WifiOff className="w-4 h-4 shrink-0" />
                 )}
                 <span>
-                  {isConnected ? "Wi-Fi / Kết nối trực tiếp: Đã kết nối" : "Wi-Fi / Kết nối trực tiếp: Mất kết nối"}
+                  {isConnected
+                    ? "Wi-Fi / Kết nối trực tiếp: Đã kết nối"
+                    : "Wi-Fi / Kết nối trực tiếp: Mất kết nối"}
                 </span>
               </div>
             </div>
           </div>
 
+          {/* Cặp thẻ Cảm biến */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="card-shadow bg-white rounded-3xl p-6 flex flex-col justify-between min-h-[195px]">
-              <div className="flex items-center justify-between">
-                <span className="text-base font-medium text-neutral-500">
+            {/* Thẻ Nhiệt độ */}
+            <div className="card-shadow relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[200px]">
+              <div className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-amber-400/12 blur-2xl" />
+
+              <div className="relative flex items-center justify-between">
+                <span className="text-base font-semibold text-neutral-700">
                   Nhiệt độ
                 </span>
-                <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center text-amber-600">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-100/80 border border-amber-200/70 shadow-xs flex items-center justify-center text-amber-700">
                   <ThermometerSun className="w-5 h-5" />
                 </div>
               </div>
 
-              <div className="my-4">
+              <div className="relative my-4">
                 {temperature !== null ? (
-                  <div className="flex items-baseline gap-1 text-neutral-800">
-                    <span data-testid="temperature-value" className="text-4xl xl:text-5xl font-semibold tracking-tight">
+                  <div className="flex items-baseline gap-1 text-neutral-950 tabular-nums">
+                    <span data-testid="temperature-value" className="text-4xl xl:text-5xl font-bold tracking-tight">
                       {formatTemperature(temperature)}
                     </span>
-                    <span className="text-2xl font-medium text-neutral-500">
+                    <span className="text-2xl font-semibold text-neutral-500">
                       °C
                     </span>
                   </div>
@@ -136,33 +157,39 @@ const Home: React.FC = () => {
                 )}
               </div>
 
-              <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-start justify-between gap-1 text-[13px] text-neutral-500">
-                <span>Cập nhật</span>
-                <span data-testid="temperature-updated-at" className="text-right">
-                  {temperatureUpdatedAt ? formatDateTime(temperatureUpdatedAt) : "Chưa có số đo"}
-                </span>
+              <div className="relative flex flex-col gap-2.5">
+                <div className="h-[2.5px] w-full rounded-full bg-gradient-to-r from-amber-600 via-amber-400/80 to-neutral-200" />
+                <div className="flex flex-wrap items-start justify-between gap-1 text-[13px] font-medium text-neutral-700">
+                  <span className="font-semibold text-neutral-800">Cập nhật</span>
+                  <span data-testid="temperature-updated-at" className="text-right tabular-nums text-neutral-600">
+                    {temperatureUpdatedAt ? formatDateTime(temperatureUpdatedAt) : "Chưa có số đo"}
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="card-shadow bg-white rounded-3xl p-6 flex flex-col justify-between min-h-[195px]">
-              <div className="flex items-stretch justify-between gap-4">
+            {/* Thẻ Độ ẩm đất */}
+            <div className="card-shadow relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[200px]">
+              <div className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-sky-400/12 blur-2xl" />
+
+              <div className="relative flex items-stretch justify-between gap-4">
                 <div className="flex flex-col justify-between flex-1">
-                  <div className="flex items-center gap-2">
-                    <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center text-sky-600">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-50 to-cyan-100/80 border border-sky-200/70 shadow-xs flex items-center justify-center text-sky-700 shrink-0">
                       <Droplets className="w-5 h-5" />
                     </div>
-                    <span className="text-base font-medium text-neutral-500">
+                    <span className="text-base font-semibold text-neutral-700">
                       Độ ẩm đất
                     </span>
                   </div>
 
                   <div className="my-4">
                     {humidity !== null ? (
-                      <div className="flex items-baseline gap-1 text-neutral-800">
-                        <span data-testid="humidity-value" className="text-4xl xl:text-5xl font-semibold tracking-tight">
+                      <div className="flex items-baseline gap-1 text-neutral-950 tabular-nums">
+                        <span data-testid="humidity-value" className="text-4xl xl:text-5xl font-bold tracking-tight">
                           {formatHumidity(humidity)}
                         </span>
-                        <span className="text-2xl font-medium text-neutral-500">
+                        <span className="text-2xl font-semibold text-neutral-500">
                           %
                         </span>
                       </div>
@@ -174,10 +201,11 @@ const Home: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Thanh đo độ ẩm lõm có chiều sâu */}
                 <div className="flex items-center shrink-0">
-                  <div className="w-4 h-24 rounded-full bg-neutral-100 p-1 flex flex-col justify-end overflow-hidden">
+                  <div className="w-4.5 h-26 rounded-full bg-neutral-100 border border-neutral-200/70 inset-well p-1 flex flex-col justify-end overflow-hidden">
                     <div
-                      className="w-full rounded-full bg-sky-500 transition-all duration-500"
+                      className="w-full rounded-full bg-gradient-to-t from-sky-600 via-sky-500 to-cyan-400 shadow-[0_0_10px_rgba(14,165,233,0.45)] transition-all duration-500"
                       style={{
                         height:
                           humidity !== null
@@ -189,23 +217,27 @@ const Home: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-start justify-between gap-1 text-[13px] text-neutral-500">
-                <span>Cập nhật</span>
-                <span data-testid="humidity-updated-at" className="text-right">
-                  {humidityUpdatedAt ? formatDateTime(humidityUpdatedAt) : "Chưa có số đo"}
-                </span>
+              <div className="relative flex flex-col gap-2.5">
+                <div className="h-[2.5px] w-full rounded-full bg-gradient-to-r from-sky-600 via-sky-400/80 to-neutral-200" />
+                <div className="flex flex-wrap items-start justify-between gap-1 text-[13px] font-medium text-neutral-700">
+                  <span className="font-semibold text-neutral-800">Cập nhật</span>
+                  <span data-testid="humidity-updated-at" className="text-right tabular-nums text-neutral-600">
+                    {humidityUpdatedAt ? formatDateTime(humidityUpdatedAt) : "Chưa có số đo"}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="card-shadow bg-white rounded-3xl p-6 flex flex-col gap-5">
-            <div className="flex items-center justify-between">
+          {/* Thẻ Điều khiển tưới cây */}
+          <div className="card-shadow rounded-3xl p-6 flex flex-col gap-5">
+            <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-700">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-100 border border-neutral-200/80 shadow-xs flex items-center justify-center text-neutral-700">
                   <SlidersHorizontal className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-neutral-800">
+                  <h2 className="text-lg font-semibold text-neutral-800 tracking-tight">
                     Điều khiển tưới cây
                   </h2>
                   <p className="text-sm text-neutral-400">
@@ -213,7 +245,7 @@ const Home: React.FC = () => {
                     <span
                       className={
                         pump === "ON"
-                          ? "text-emerald-700 font-medium"
+                          ? "text-emerald-700 font-semibold"
                           : "text-neutral-600 font-medium"
                       }
                     >
@@ -222,17 +254,37 @@ const Home: React.FC = () => {
                   </p>
                 </div>
               </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tracking-wide border ${
+                  pump === "ON"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : "bg-neutral-100/90 border-neutral-200/70 text-neutral-500 inset-well"
+                }`}
+              >
+                <span className="relative flex h-2 w-2">
+                  {pump === "ON" && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-70" />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                      pump === "ON" ? "bg-emerald-500" : "bg-neutral-400"
+                    }`}
+                  />
+                </span>
+                {pump === "ON" ? "ON" : "OFF"}
+              </span>
             </div>
 
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium text-neutral-500">
                 Chế độ hoạt động
               </span>
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-neutral-100">
+              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-neutral-100/90 border border-neutral-200/70 inset-well">
                 <button
                   type="button"
                   onClick={() => changeMode("MANUAL")}
-                  className={`py-2.5 px-3 rounded-lg text-[15px] font-medium transition-colors cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-xl text-[15px] font-medium transition-all cursor-pointer ${
                     mode === "MANUAL"
                       ? "bg-white text-neutral-800 soft-pill-shadow"
                       : "text-neutral-500 hover:text-neutral-700"
@@ -243,7 +295,7 @@ const Home: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => changeMode("AUTO")}
-                  className={`py-2.5 px-3 rounded-lg text-[15px] font-medium transition-colors cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-xl text-[15px] font-medium transition-all cursor-pointer ${
                     mode === "AUTO"
                       ? "bg-white text-neutral-800 soft-pill-shadow"
                       : "text-neutral-500 hover:text-neutral-700"
@@ -258,10 +310,10 @@ const Home: React.FC = () => {
               <button
                 type="button"
                 onClick={turnOn}
-                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium transition-all active:scale-[0.98] cursor-pointer ${
                   pump === "ON"
-                    ? "bg-emerald-600 text-white"
-                    : "bg-neutral-900 text-white hover:bg-neutral-800"
+                    ? "bg-emerald-600 text-white shadow-[0_6px_16px_-4px_rgba(5,150,105,0.45)]"
+                    : "bg-neutral-900 text-white hover:bg-neutral-800 shadow-[0_6px_14px_-4px_rgba(23,23,23,0.35)]"
                 }`}
               >
                 <Power className="w-4 h-4" />
@@ -271,10 +323,10 @@ const Home: React.FC = () => {
               <button
                 type="button"
                 onClick={turnOff}
-                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium border transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium border transition-all active:scale-[0.98] cursor-pointer ${
                   pump === "OFF"
-                    ? "bg-neutral-100 border-neutral-200 text-neutral-500"
-                    : "bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-50"
+                    ? "bg-neutral-100/90 border-neutral-200/80 text-neutral-400 inset-well"
+                    : "bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-50 shadow-xs"
                 }`}
               >
                 <PowerOff className="w-4 h-4" />

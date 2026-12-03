@@ -69,7 +69,7 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
     normalized: true,
     font: { family: '"Be Vietnam Pro", sans-serif' },
     interaction: { mode: "index", intersect: false },
-    layout: { padding: { top: 14, right: 6, left: 6 } },
+    layout: { padding: { top: 18, right: 8, left: 8 } },
     plugins: {
       legend: {
         position: "bottom",
@@ -145,32 +145,27 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
       temperature: {
         type: "linear",
         position: "left",
-        suggestedMin: 0,
-        suggestedMax: 50,
-        title: {
-          display: true,
-          text: "Nhiệt độ (°C)",
-          color: "#b45309",
-          font: { size: 13 },
-        },
-        grid: { color: "#f0f0f0" },
+        min: 0,
+        suggestedMax: 60,
+        title: { display: false },
+        grid: { color: "#ece8e4" },
         border: { display: false },
-        ticks: { color: "#b45309", stepSize: 10, font: { size: 12 } },
+        ticks: { color: "#9a3412", stepSize: 10, font: { size: 12, weight: 500 } },
       },
       moisture: {
         type: "linear",
         position: "right",
         min: 0,
-        max: 100,
-        title: {
-          display: true,
-          text: "Độ ẩm đất (%)",
-          color: "#0369a1",
-          font: { size: 13 },
-        },
+        max: 110,
+        title: { display: false },
         grid: { drawOnChartArea: false },
         border: { display: false },
-        ticks: { color: "#0369a1", maxTicksLimit: 6, font: { size: 12 } },
+        ticks: {
+          color: "#1e40af",
+          stepSize: 20,
+          font: { size: 12, weight: 500 },
+          callback: (value) => (Number(value) <= 100 ? String(value) : ""),
+        },
       },
     },
   };
@@ -210,13 +205,14 @@ export default function SensorHistoryChart() {
         label: "Nhiệt độ (°C)",
         yAxisID: "temperature",
         showLine: true,
-        borderColor: "#d97706",
-        backgroundColor: "#d97706",
-        borderWidth: 2.5,
-        pointRadius: 4,
-        pointHoverRadius: 6,
+        clip: false,
+        borderColor: "#c2410c",
+        backgroundColor: "#c2410c",
+        borderWidth: 3,
+        pointRadius: 4.5,
+        pointHoverRadius: 6.5,
         pointHitRadius: 12,
-        pointBackgroundColor: "#d97706",
+        pointBackgroundColor: "#c2410c",
         pointBorderColor: "#ffffff",
         pointBorderWidth: 1.5,
         tension: 0.25,
@@ -231,13 +227,14 @@ export default function SensorHistoryChart() {
         label: "Độ ẩm đất (%)",
         yAxisID: "moisture",
         showLine: true,
-        borderColor: "#0284c7",
-        backgroundColor: "#0284c7",
-        borderWidth: 2.5,
-        pointRadius: 4,
-        pointHoverRadius: 6,
+        clip: false,
+        borderColor: "#1d4ed8",
+        backgroundColor: "#1d4ed8",
+        borderWidth: 3,
+        pointRadius: 4.5,
+        pointHoverRadius: 6.5,
         pointHitRadius: 12,
-        pointBackgroundColor: "#0284c7",
+        pointBackgroundColor: "#1d4ed8",
         pointBorderColor: "#ffffff",
         pointBorderWidth: 1.5,
         tension: 0.25,
@@ -256,24 +253,21 @@ export default function SensorHistoryChart() {
   return (
     <section
       aria-labelledby={headingId}
-      className="card-shadow bg-white rounded-3xl p-6 flex flex-col flex-1 h-full min-w-0 max-w-full overflow-hidden"
+      className="card-shadow rounded-3xl p-6 flex flex-col flex-1 h-full min-w-0 max-w-full overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-700 shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-100 border border-neutral-200/80 shadow-xs flex items-center justify-center text-neutral-700 shrink-0">
             <BarChart3 className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
-            <h2 id={headingId} className="text-xl md:text-2xl font-semibold text-neutral-800">
+            <h2 id={headingId} className="text-xl md:text-2xl font-semibold text-neutral-800 tracking-tight">
               Biểu đồ lịch sử
             </h2>
-            <p className="text-sm text-neutral-400 mt-0.5">
-              Biến thiên nhiệt độ (°C) và độ ẩm đất (%) trong {RANGE_LABEL} gần nhất
-            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="px-3.5 py-2 rounded-xl bg-neutral-100 text-sm font-medium text-neutral-700">
+          <span className="px-3.5 py-2 rounded-xl bg-neutral-100/90 border border-neutral-200/70 inset-well text-sm font-medium text-neutral-700">
             {RANGE_LABEL} gần nhất
           </span>
           <button
@@ -282,18 +276,13 @@ export default function SensorHistoryChart() {
             disabled={loading}
             aria-label="Làm mới biểu đồ"
             title="Làm mới biểu đồ"
-            className="p-2.5 rounded-xl border border-neutral-200 text-neutral-500 hover:bg-neutral-50 cursor-pointer disabled:opacity-50 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85F45]"
+            className="p-2.5 rounded-xl bg-white border border-neutral-200/90 shadow-xs text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300 active:scale-[0.96] cursor-pointer disabled:opacity-50 disabled:cursor-wait transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85F45]"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <p className="min-h-5 mb-2 text-sm text-neutral-500" role="status">
-        {loading && hasPoints
-          ? "Đang cập nhật dữ liệu…"
-          : "Tự cập nhật khi có số đo mới"}
-      </p>
       {error && hasPoints && (
         <div
           role="alert"
@@ -313,8 +302,8 @@ export default function SensorHistoryChart() {
         </div>
       )}
 
-      <div className="relative flex-1 min-h-[300px] min-w-0 max-w-full" aria-busy={loading}>
-        <div className="absolute inset-0">
+      <div className="relative flex-1 min-h-[300px] min-w-0 max-w-full rounded-2xl bg-[#FCF9F7] border border-neutral-200/70 inset-well" aria-busy={loading}>
+        <div className="absolute inset-3">
           <canvas
             ref={canvasRef}
             role="img"

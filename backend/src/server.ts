@@ -110,6 +110,8 @@ export const sendPumpCommand = (
     payload.maxRunSeconds = maxRunSeconds;
   }
 
+  pumpStatus = pump;
+  io.emit("pump_state", { pump: pumpStatus, mode: pumpMode, requestId: payload.requestId });
   client.publish(topicPumpSet, JSON.stringify(payload));
   console.log(`[MQTT OUT] Gửi lệnh bơm:`, payload);
 };
@@ -137,6 +139,8 @@ export const sendModeCommand = (
     payload.thresholdHigh = thresholdHigh;
   }
 
+  pumpMode = mode;
+  io.emit("pump_state", { pump: pumpStatus, mode: pumpMode });
   client.publish(topicModeSet, JSON.stringify(payload));
   console.log(`[MQTT OUT] Gửi lệnh chế độ:`, payload);
 };
