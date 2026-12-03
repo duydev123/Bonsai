@@ -14,6 +14,7 @@ import { TelemetryReceiver } from "./modules/infos/telemetry.js";
 import InfoRoute from "./modules/infos/info.route.js";
 import UserRoute from "./modules/users/user.route.js";
 import { GlobalErrorHandler } from "./utils/ErrorHandler.js";
+import { logger } from "./utils/logger.js";
 
 
 const PORT = process.env.PORT || 3000;
@@ -47,7 +48,7 @@ const telemetry = new TelemetryReceiver({
   save: SaveTelemetryService,
   onTelemetry: (sample) => io.emit("telemetry", sample),
   onHistoryUpdated: (event) => io.emit("history_updated", event),
-  onSaveError: (error) => console.error("Lỗi khi lưu telemetry vào DB:", error instanceof Error ? error.message : error),
+  onSaveError: (error) => logger.error("DB", "Lỗi lưu số đo cảm biến:", error instanceof Error ? error.message : error),
 });
 
 const getDeviceState = () => ({
@@ -64,7 +65,7 @@ infoModel.db.on("connected", () => {
   void GetLatestTelemetryService(DEVICE_ID).then((sample) => {
     if (sample) telemetry.restore(sample);
   }).catch((error: unknown) => {
-    console.error("Không khôi phục được số đo gần nhất:", error instanceof Error ? error.message : error);
+    logger.error("DB", "Không khôi phục được số đo gần nhất:", error instanceof Error ? error.message : error);
   });
 });
 
@@ -72,23 +73,19 @@ infoModel.db.on("connected", () => {
 const client = mqtt.connect(MQTT_BROKER);
 
 client.on("connect", () => {
-  console.log(`Backend đã kết nối Broker MQTT: ${MQTT_BROKER}`);
-
+  logger.info("ESP32", `Đã kết nối MQTT broker: ${MQTT_BROKER}`);
 
   client.subscribe([topicTelemetry, topicAvailability, topicPumpState], (err) => {
     if (err) {
-      console.error("Lỗi khi subscribe topics:", err);
+      logger.error("ESP32", "Lỗi subscribe topics:", err.message);
     } else {
-      console.log(`Đã subscribe thành công các topic cho thiết bị: ${DEVICE_ID}`);
-      console.log(` - ${topicTelemetry}`);
-      console.log(` - ${topicAvailability}`);
-      console.log(` - ${topicPumpState}`);
+      logger.info("ESP32", `Đã subscribe 3 topic cho thiết bị ${DEVICE_ID}`);
     }
   });
 });
 
 client.on("error", (err) => {
-  console.error("MQTT Client error:", err.message);
+  logger.error("ESP32", `Lỗi kết nối MQTT: ${err.message}`);
 });
 
 
@@ -113,7 +110,7 @@ export const sendPumpCommand = (
   pumpStatus = pump;
   io.emit("pump_state", { pump: pumpStatus, mode: pumpMode, requestId: payload.requestId });
   client.publish(topicPumpSet, JSON.stringify(payload));
-  console.log(`[MQTT OUT] Gửi lệnh bơm:`, payload);
+  logger.info("ESP32", `Gửi lệnh bơm -> ${pump}`);
 };
 
 
@@ -142,7 +139,7 @@ export const sendModeCommand = (
   pumpMode = mode;
   io.emit("pump_state", { pump: pumpStatus, mode: pumpMode });
   client.publish(topicModeSet, JSON.stringify(payload));
-  console.log(`[MQTT OUT] Gửi lệnh chế độ:`, payload);
+  logger.info("ESP32", `Gửi lệnh chế độ -> ${mode}`);
 };
 
 // Nhận dữ liệu từ ESP32 Wokwi
@@ -158,7 +155,7 @@ client.on("message", async (topic, message) => {
       case topicAvailability: {
         const rawStatus = message.toString().trim();
         espStatus = rawStatus === "online" ? "online" : "offline";
-        console.log(`[DEVICE STATUS] ESP32 ${DEVICE_ID} hiện tại: ${espStatus}`);
+        logger.info("ESP32", `Trạng thái ${DEVICE_ID}: ${espStatus}`);
         io.emit("device_status", { status: espStatus });
         break;
       }
@@ -169,7 +166,7 @@ client.on("message", async (topic, message) => {
         if (pumpData.mode === "AUTO" || pumpData.mode === "MANUAL") {
           pumpMode = pumpData.mode;
         }
-        console.log(`[PUMP STATE] Bơm: ${pumpStatus}, Chế độ: ${pumpMode}`);
+        logger.info("ESP32", `Phản hồi bơm: ${pumpStatus} | Chế độ: ${pumpMode}`);
         io.emit("pump_state", {
           pump: pumpStatus,
           mode: pumpMode,
@@ -182,13 +179,13 @@ client.on("message", async (topic, message) => {
         break;
     }
   } catch (error) {
-    console.error(`Lỗi xử lý message từ topic ${topic}:`, error);
+    logger.error("ESP32", `Lỗi xử lý dữ liệu từ ${topic}:`, error instanceof Error ? error.message : error);
   }
 });
 
 // ============================== SOCKET.IO ===========================
 io.on("connection", (socket) => {
-  console.log(`Frontend socket connected: ${socket.id}`);
+  logger.info("SOCKET", `Client kết nối: ${socket.id}`);
 
   // Gửi trạng thái ban đầu ngay khi client kết nối
   socket.emit("initial_state", getDeviceState());
@@ -222,7 +219,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    console.log(`Frontend socket disconnected: ${socket.id}`);
+    logger.info("SOCKET", `Client ngắt kết nối: ${socket.id}`);
   });
 });
 
@@ -272,5 +269,5 @@ app.use(GlobalErrorHandler);
 ConnectToMongoDB();
 
 httpServer.listen(PORT, () => {
-  console.log(`Server & Socket.IO is listening at port ${PORT}`);
+  logger.info("WEB", `Server đang chạy tại cổng ${PORT}`);
 });

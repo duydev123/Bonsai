@@ -1,15 +1,16 @@
 import mongoose from "mongoose";
+import { logger } from "../utils/logger.js";
 
 export const ConnectToMongoDB = async () => {
   const MONGO_URL = process.env.MONGO_URL;
   if (!MONGO_URL) {
-    console.warn("MONGO_URL chưa được cấu hình trong .env. Bỏ qua kết nối MongoDB.");
+    logger.warn("DB", "Chưa cấu hình MONGO_URL trong .env, bỏ qua kết nối MongoDB.");
     return;
   }
   try {
     const res = await mongoose.connect(MONGO_URL);
-    console.log("Connect to MongoDB successfully:", res.connection.host);
+    logger.info("DB", `Kết nối MongoDB thành công (${res.connection.host})`);
   } catch (error) {
-    console.error("Error when trying to connect to mongodb:", error);
+    logger.error("DB", "Kết nối MongoDB thất bại:", error instanceof Error ? error.message : error);
   }
 };

@@ -288,16 +288,14 @@ export default function SensorHistoryChart() {
       {error && hasPoints && (
         <div
           role="alert"
-          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800"
+          className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-xs text-amber-800"
         >
-          <p className="flex-1">
-            Chưa cập nhật được dữ liệu. Đang hiển thị lần tải thành công trước. {error}
-          </p>
+          <p className="flex-1">Chưa cập nhật được dữ liệu mới.</p>
           <button
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="font-semibold underline cursor-pointer disabled:opacity-50"
+            className="font-semibold underline cursor-pointer disabled:opacity-50 shrink-0"
           >
             Thử lại
           </button>

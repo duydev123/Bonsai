@@ -9,6 +9,8 @@ import type {
 } from "./types.js";
 import { UserModel } from "./user.model.js";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export const RegisterService = async (
   data: UserRegister,
 ): Promise<AuthResponse> => {
@@ -20,8 +22,16 @@ export const RegisterService = async (
     throw new AppError("Vui lòng nhập đầy đủ tên người dùng, email và mật khẩu", 400);
   }
 
-  if (password.length < 6) {
-    throw new AppError("Mật khẩu phải có ít nhất 6 ký tự", 400);
+  if (username.length < 3 || username.length > 30) {
+    throw new AppError("Tên người dùng phải từ 3 đến 30 ký tự", 400);
+  }
+
+  if (email.length > 100 || !EMAIL_REGEX.test(email)) {
+    throw new AppError("Email không đúng định dạng", 400);
+  }
+
+  if (password.length < 6 || password.length > 50) {
+    throw new AppError("Mật khẩu phải từ 6 đến 50 ký tự", 400);
   }
 
   const existingEmail = await UserModel.findOne({ email });
@@ -55,6 +65,14 @@ export const LoginService = async (data: UserLogin): Promise<AuthResponse> => {
 
   if (!email || !password) {
     throw new AppError("Vui lòng nhập đầy đủ email và mật khẩu", 400);
+  }
+
+  if (email.length > 100 || !EMAIL_REGEX.test(email)) {
+    throw new AppError("Email không đúng định dạng", 400);
+  }
+
+  if (password.length < 6 || password.length > 50) {
+    throw new AppError("Mật khẩu phải từ 6 đến 50 ký tự", 400);
   }
 
   const existingUser = await UserModel.findOne({ email });
