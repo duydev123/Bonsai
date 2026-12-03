@@ -46,6 +46,7 @@ export const GetLatestTelemetryService = async (deviceId: string): Promise<Telem
 
 interface ChartBucket {
   timestamp: Date;
+  lastSampleAt: Date;
   temperature: number;
   moisture: number;
   sampleCount: number;
@@ -60,7 +61,7 @@ export const GetChartHistoryService = async (
   }
 
   const { durationMs, bucketMs } = CHART_RANGES[query.range];
-  const from = new Date(now.getTime() - durationMs);
+  const from = new Date(Math.floor((now.getTime() - durationMs) / bucketMs) * bucketMs);
   const buckets = await infoModel.aggregate<ChartBucket>(
     BuildChartPipeline(query.deviceId, from, now, bucketMs),
     { maxTimeMS: 10_000 },
@@ -79,6 +80,6 @@ export const GetChartHistoryService = async (
     bucketMs,
     points,
     sampleCount: points.reduce((total, point) => total + point.sampleCount, 0),
-    lastRecordedAt: points.at(-1)?.timestamp ?? null,
+    lastRecordedAt: buckets.at(-1)?.lastSampleAt.toISOString() ?? null,
   };
 };
