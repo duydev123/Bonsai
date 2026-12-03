@@ -19,7 +19,7 @@ const Navbar: React.FC = () => {
           to="/"
           className="flex items-center gap-3 text-neutral-800 hover:opacity-85 transition-opacity"
         >
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-50 to-emerald-100/80 border border-emerald-200/70 shadow-xs flex items-center justify-center text-emerald-700">
+          <div className="w-10 h-10 rounded-xl bg-linear-to-br from-emerald-50 to-emerald-100/80 border border-emerald-200/70 shadow-xs flex items-center justify-center text-emerald-700">
             <Sprout className="w-5 h-5" />
           </div>
           <span className="font-semibold text-lg md:text-xl tracking-tight">

@@ -1,5 +1,8 @@
 import React, { useState } from "react";
+import toast from "react-hot-toast";
 import { useAuthStore } from "../store/auth.store";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const Login: React.FC = () => {
   const { login, register } = useAuthStore();
@@ -12,26 +15,47 @@ const Login: React.FC = () => {
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    const trimmedUsername = username.trim();
+    const trimmedEmail = email.trim();
+
     if (isRegister) {
-      await register({ username, email, password });
+      if (trimmedUsername.length < 3 || trimmedUsername.length > 30) {
+        toast.error("Tên người dùng phải từ 3 đến 30 ký tự");
+        return;
+      }
+    }
+
+    if (!trimmedEmail || trimmedEmail.length > 100 || !EMAIL_REGEX.test(trimmedEmail)) {
+      toast.error("Email không đúng định dạng");
+      return;
+    }
+
+    if (password.length < 6 || password.length > 50) {
+      toast.error("Mật khẩu phải từ 6 đến 50 ký tự");
+      return;
+    }
+
+    if (isRegister) {
+      await register({ username: trimmedUsername, email: trimmedEmail, password });
     } else {
-      await login({ email, password });
+      await login({ email: trimmedEmail, password });
     }
   };
 
   return (
     <div className="min-h-screen w-full canvas-bg flex items-center justify-center px-6 py-10">
-      <div className="card-shadow-static relative overflow-hidden rounded-3xl px-8 sm:px-10 py-9 sm:py-11 w-full max-w-[440px]">
+      <div className="card-shadow-static relative overflow-hidden rounded-3xl px-8 sm:px-10 py-9 sm:py-11 w-full max-w-110">
         <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-[#E69079]/18 blur-2xl" />
 
         <div className="relative text-center mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-neutral-950 tracking-tight">
             {isRegister ? "Đăng ký" : "Đăng nhập"}
           </h1>
-          <div className="h-[2.5px] w-14 mx-auto mt-3 rounded-full bg-gradient-to-r from-[#C85F45] to-[#E69079]" />
+          <div className="h-[2.5px] w-14 mx-auto mt-3 rounded-full bg-linear-to-r from-[#C85F45] to-[#E69079]" />
         </div>
 
-        <form onSubmit={handleSubmit} className="relative flex flex-col gap-5">
+        <form onSubmit={handleSubmit} noValidate className="relative flex flex-col gap-5">
           {isRegister && (
             <div className="flex flex-col gap-1.5">
               <label
@@ -45,8 +69,10 @@ const Login: React.FC = () => {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Nhập tên người dùng"
+                placeholder="Nhập tên người dùng (3–30 ký tự)"
                 autoComplete="username"
+                minLength={3}
+                maxLength={30}
                 className="w-full px-4 py-3 rounded-xl bg-[#FAF7F5] border border-neutral-300/80 inset-well text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
                 required
               />
@@ -65,8 +91,9 @@ const Login: React.FC = () => {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Nhập email"
+              placeholder="Nhập email (vd: ten@gmail.com)"
               autoComplete="email"
+              maxLength={100}
               className="w-full px-4 py-3 rounded-xl bg-[#FAF7F5] border border-neutral-300/80 inset-well text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
               required
             />
@@ -84,11 +111,10 @@ const Login: React.FC = () => {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                isRegister ? "Nhập mật khẩu (tối thiểu 6 ký tự)" : "Nhập mật khẩu"
-              }
+              placeholder="Nhập mật khẩu (6–50 ký tự)"
               autoComplete={isRegister ? "new-password" : "current-password"}
-              minLength={isRegister ? 6 : undefined}
+              minLength={6}
+              maxLength={50}
               className="w-full px-4 py-3 rounded-xl bg-[#FAF7F5] border border-neutral-300/80 inset-well text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:outline-none focus:border-[#C85F45] focus:ring-2 focus:ring-[#E69079]/30 transition-all"
               required
             />

@@ -83,11 +83,14 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
         },
       },
       tooltip: {
-        backgroundColor: "rgba(23, 23, 23, 0.95)",
-        borderColor: "rgba(255, 255, 255, 0.12)",
+        backgroundColor: "rgba(255, 255, 255, 0.98)",
+        borderColor: "#e5dfd9",
         borderWidth: 1,
         cornerRadius: 12,
         padding: 14,
+        titleColor: "#171717",
+        bodyColor: "#404040",
+        footerColor: "#737373",
         titleMarginBottom: 8,
         bodySpacing: 6,
         footerMarginTop: 8,
@@ -96,9 +99,8 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
         boxPadding: 6,
         usePointStyle: true,
         titleFont: { size: 13, weight: "bold" },
-        bodyFont: { size: 13 },
+        bodyFont: { size: 13, weight: 500 },
         footerFont: { size: 12, weight: "normal" },
-        footerColor: "#a3a3a3",
         callbacks: {
           title: (items) => {
             const timestamp = items[0]?.parsed.x;
@@ -257,7 +259,7 @@ export default function SensorHistoryChart() {
     >
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-100 border border-neutral-200/80 shadow-xs flex items-center justify-center text-neutral-700 shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-linear-to-br from-neutral-50 to-neutral-100 border border-neutral-200/80 shadow-xs flex items-center justify-center text-neutral-700 shrink-0">
             <BarChart3 className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
@@ -302,7 +304,7 @@ export default function SensorHistoryChart() {
         </div>
       )}
 
-      <div className="relative flex-1 min-h-[300px] min-w-0 max-w-full rounded-2xl bg-[#FCF9F7] border border-neutral-200/70 inset-well" aria-busy={loading}>
+      <div className="relative flex-1 min-h-75 min-w-0 max-w-full rounded-2xl bg-[#FCF9F7] border border-neutral-200/70 inset-well" aria-busy={loading}>
         <div className="absolute inset-3">
           <canvas
             ref={canvasRef}

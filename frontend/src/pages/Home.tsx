@@ -128,14 +128,14 @@ const Home: React.FC = () => {
           {/* Cặp thẻ Cảm biến */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             {/* Thẻ Nhiệt độ */}
-            <div className="card-shadow relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[200px]">
+            <div className="card-shadow relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-50">
               <div className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-amber-400/12 blur-2xl" />
 
               <div className="relative flex items-center justify-between">
                 <span className="text-base font-semibold text-neutral-700">
                   Nhiệt độ
                 </span>
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-100/80 border border-amber-200/70 shadow-xs flex items-center justify-center text-amber-700">
+                <div className="w-11 h-11 rounded-2xl bg-linear-to-br from-amber-50 to-orange-100/80 border border-amber-200/70 shadow-xs flex items-center justify-center text-amber-700">
                   <ThermometerSun className="w-5 h-5" />
                 </div>
               </div>
@@ -158,7 +158,7 @@ const Home: React.FC = () => {
               </div>
 
               <div className="relative flex flex-col gap-2.5">
-                <div className="h-[2.5px] w-full rounded-full bg-gradient-to-r from-amber-600 via-amber-400/80 to-neutral-200" />
+                <div className="h-[2.5px] w-full rounded-full bg-linear-to-r from-amber-600 via-amber-400/80 to-neutral-200" />
                 <div className="flex flex-wrap items-start justify-between gap-1 text-[13px] font-medium text-neutral-700">
                   <span className="font-semibold text-neutral-800">Cập nhật</span>
                   <span data-testid="temperature-updated-at" className="text-right tabular-nums text-neutral-600">
@@ -169,13 +169,13 @@ const Home: React.FC = () => {
             </div>
 
             {/* Thẻ Độ ẩm đất */}
-            <div className="card-shadow relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[200px]">
+            <div className="card-shadow relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-50">
               <div className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-sky-400/12 blur-2xl" />
 
               <div className="relative flex items-stretch justify-between gap-4">
                 <div className="flex flex-col justify-between flex-1">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-50 to-cyan-100/80 border border-sky-200/70 shadow-xs flex items-center justify-center text-sky-700 shrink-0">
+                    <div className="w-11 h-11 rounded-2xl bg-linear-to-br from-sky-50 to-cyan-100/80 border border-sky-200/70 shadow-xs flex items-center justify-center text-sky-700 shrink-0">
                       <Droplets className="w-5 h-5" />
                     </div>
                     <span className="text-base font-semibold text-neutral-700">
@@ -205,7 +205,7 @@ const Home: React.FC = () => {
                 <div className="flex items-center shrink-0">
                   <div className="w-4.5 h-26 rounded-full bg-neutral-100 border border-neutral-200/70 inset-well p-1 flex flex-col justify-end overflow-hidden">
                     <div
-                      className="w-full rounded-full bg-gradient-to-t from-sky-600 via-sky-500 to-cyan-400 shadow-[0_0_10px_rgba(14,165,233,0.45)] transition-all duration-500"
+                      className="w-full rounded-full bg-linear-to-t from-sky-600 via-sky-500 to-cyan-400 shadow-[0_0_10px_rgba(14,165,233,0.45)] transition-all duration-500"
                       style={{
                         height:
                           humidity !== null
@@ -218,7 +218,7 @@ const Home: React.FC = () => {
               </div>
 
               <div className="relative flex flex-col gap-2.5">
-                <div className="h-[2.5px] w-full rounded-full bg-gradient-to-r from-sky-600 via-sky-400/80 to-neutral-200" />
+                <div className="h-[2.5px] w-full rounded-full bg-linear-to-r from-sky-600 via-sky-400/80 to-neutral-200" />
                 <div className="flex flex-wrap items-start justify-between gap-1 text-[13px] font-medium text-neutral-700">
                   <span className="font-semibold text-neutral-800">Cập nhật</span>
                   <span data-testid="humidity-updated-at" className="text-right tabular-nums text-neutral-600">
@@ -233,7 +233,7 @@ const Home: React.FC = () => {
           <div className="card-shadow rounded-3xl p-6 flex flex-col gap-5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-100 border border-neutral-200/80 shadow-xs flex items-center justify-center text-neutral-700">
+                <div className="w-11 h-11 rounded-2xl bg-linear-to-br from-neutral-50 to-neutral-100 border border-neutral-200/80 shadow-xs flex items-center justify-center text-neutral-700">
                   <SlidersHorizontal className="w-5 h-5" />
                 </div>
                 <div>
@@ -283,22 +283,24 @@ const Home: React.FC = () => {
               <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-neutral-100/90 border border-neutral-200/70 inset-well">
                 <button
                   type="button"
+                  disabled={mode === "MANUAL"}
                   onClick={() => changeMode("MANUAL")}
-                  className={`py-2.5 px-3 rounded-xl text-[15px] font-medium transition-all cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-xl text-[15px] font-medium transition-all ${
                     mode === "MANUAL"
-                      ? "bg-white text-neutral-800 soft-pill-shadow"
-                      : "text-neutral-500 hover:text-neutral-700"
+                      ? "bg-white text-neutral-800 soft-pill-shadow cursor-default"
+                      : "text-neutral-500 hover:text-neutral-700 cursor-pointer"
                   }`}
                 >
                   Thủ công
                 </button>
                 <button
                   type="button"
+                  disabled={mode === "AUTO"}
                   onClick={() => changeMode("AUTO")}
-                  className={`py-2.5 px-3 rounded-xl text-[15px] font-medium transition-all cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-xl text-[15px] font-medium transition-all ${
                     mode === "AUTO"
-                      ? "bg-white text-neutral-800 soft-pill-shadow"
-                      : "text-neutral-500 hover:text-neutral-700"
+                      ? "bg-white text-neutral-800 soft-pill-shadow cursor-default"
+                      : "text-neutral-500 hover:text-neutral-700 cursor-pointer"
                   }`}
                 >
                   Tự động
@@ -309,11 +311,12 @@ const Home: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                disabled={pump === "ON"}
                 onClick={turnOn}
-                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium transition-all active:scale-[0.98] cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium transition-all ${
                   pump === "ON"
-                    ? "bg-emerald-600 text-white shadow-[0_6px_16px_-4px_rgba(5,150,105,0.45)]"
-                    : "bg-neutral-900 text-white hover:bg-neutral-800 shadow-[0_6px_14px_-4px_rgba(23,23,23,0.35)]"
+                    ? "bg-emerald-600 text-white shadow-[0_6px_16px_-4px_rgba(5,150,105,0.45)] cursor-default"
+                    : "bg-neutral-900 text-white hover:bg-neutral-800 shadow-[0_6px_14px_-4px_rgba(23,23,23,0.35)] active:scale-[0.98] cursor-pointer"
                 }`}
               >
                 <Power className="w-4 h-4" />
@@ -322,11 +325,12 @@ const Home: React.FC = () => {
 
               <button
                 type="button"
+                disabled={pump === "OFF"}
                 onClick={turnOff}
-                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium border transition-all active:scale-[0.98] cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-[15px] font-medium border transition-all ${
                   pump === "OFF"
-                    ? "bg-neutral-100/90 border-neutral-200/80 text-neutral-400 inset-well"
-                    : "bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-50 shadow-xs"
+                    ? "bg-neutral-100/90 border-neutral-200/80 text-neutral-400 inset-well cursor-default"
+                    : "bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-50 shadow-xs active:scale-[0.98] cursor-pointer"
                 }`}
               >
                 <PowerOff className="w-4 h-4" />
