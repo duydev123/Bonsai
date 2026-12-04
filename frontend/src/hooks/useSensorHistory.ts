@@ -39,8 +39,8 @@ export default function useSensorHistory(range: TimeRange) {
       } catch (error: unknown) {
         if (disposed || request.signal.aborted || axios.isCancel(error)) return;
         const message = axios.isAxiosError(error)
-          ? error.response?.data?.msg || "Không kết nối được máy chủ để tải lịch sử."
-          : error instanceof Error ? error.message : "Không tải được lịch sử cảm biến.";
+          ? error.response?.data?.msg || "Mất kết nối máy chủ."
+          : error instanceof Error ? error.message : "Không tải được lịch sử.";
         setState((previous) => ({ ...previous, loading: false, error: message }));
       } finally {
         if (pending === request) pending = null;

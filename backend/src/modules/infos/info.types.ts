@@ -8,7 +8,7 @@ export interface Info {
 
 export type InfoDocument = HydratedDocument<Info>;
 
-export type ChartRange = "1h" | "24h" | "7d";
+export type ChartRange = "30m" | "1h" | "24h" | "7d";
 
 export interface ChartQuery {
     deviceId: string;

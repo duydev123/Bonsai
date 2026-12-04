@@ -2,19 +2,15 @@ import { io } from "socket.io-client";
 import type { TelemetryData, PumpStateData, DeviceSnapshot } from "../types/garden";
 import { BACKEND_URL } from "./api.config";
 
-// Chỉ kết nối sau khi đã đăng ký listener để không bỏ lỡ initial_state.
+
 export const socket = io(BACKEND_URL || undefined, {
   autoConnect: false,
   reconnectionDelay: 500,
   reconnectionDelayMax: 3000,
 });
 
-// --- Lệnh điều khiển gửi lên Backend ---
 
-/**
- * Điều khiển bơm thủ công:
- * Đồng thời chuyển chế độ sang MANUAL để ESP32 không bị chế độ AUTO tự động đè lệnh
- */
+
 export const turnOnPump = () => {
   socket.emit("pump_control", { pump: "ON" });
   socket.emit("mode_control", { mode: "MANUAL" });
@@ -29,7 +25,8 @@ export const setMode = (mode: "AUTO" | "MANUAL") => {
   socket.emit("mode_control", { mode });
 };
 
-// --- Lắng nghe dữ liệu từ Backend ---
+
+
 interface SocketHandlers {
   onTelemetry: (data: TelemetryData) => void;
   onPumpState: (data: PumpStateData) => void;
@@ -37,6 +34,7 @@ interface SocketHandlers {
   onDeviceStatus: (data: { status: "online" | "offline" }) => void;
   onConnection: (connected: boolean) => void;
 }
+
 
 export const initSocketEvents = (handlers: SocketHandlers) => {
   const onConnect = () => {

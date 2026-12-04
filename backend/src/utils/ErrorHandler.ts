@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { logger } from "./logger.js";
 
 export class AppError extends Error {
   public statusCode: number;
@@ -17,7 +18,7 @@ export const GlobalErrorHandler = (
   res: Response,
   _next: NextFunction,
 ) => {
-  console.error("Error Handled:", err?.message || err);
+  logger.error("WEB", `Lỗi API: ${err?.message || err}`);
 
   if (err?.code === 11000) {
     return res.status(400).json({

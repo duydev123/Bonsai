@@ -72,7 +72,7 @@ export const useGardenStore = create<GardenState>((set, get) => ({
         const snapshot = await getDeviceSnapshot(request.signal);
         if (!disposed) get().receiveSnapshot(snapshot, (startedAt + Date.now()) / 2);
       } catch {
-        // Giữ số đo cũ với timestamp cũ; giao diện sẽ báo quá hạn thay vì giả có mẫu mới.
+        
       } finally {
         if (pending === request) pending = null;
       }
@@ -104,20 +104,23 @@ export const useGardenStore = create<GardenState>((set, get) => ({
     };
   },
 
-  // Khi điều khiển thủ công Bật bơm -> Chuyển ngay chế độ sang MANUAL
+  // Khi điều khiển thủ công Bật bơm -> Bỏ qua nếu bơm đang bật
   turnOn: () => {
+    if (get().pump === "ON") return;
     turnOnPump();
     set({ pump: "ON", mode: "MANUAL" });
   },
 
-  // Khi điều khiển thủ công Tắt bơm -> Chuyển ngay chế độ sang MANUAL
+  // Khi điều khiển thủ công Tắt bơm -> Bỏ qua nếu bơm đang tắt
   turnOff: () => {
+    if (get().pump === "OFF") return;
     turnOffPump();
     set({ pump: "OFF", mode: "MANUAL" });
   },
 
-  // Đổi chế độ chủ động (AUTO hoặc MANUAL)
+  // Đổi chế độ chủ động (AUTO hoặc MANUAL) -> Bỏ qua nếu đang ở đúng chế độ
   changeMode: (mode: "MANUAL" | "AUTO") => {
+    if (get().mode === mode) return;
     setMode(mode);
     set({ mode });
   },
