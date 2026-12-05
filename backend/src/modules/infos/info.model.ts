@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 
 const infoSchema = new mongoose.Schema(
   {
-    deviceId: { type: String, default: "garden-01" },
     temperature: {
       type: Number,
       required: true,
@@ -19,7 +18,7 @@ const infoSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-infoSchema.index({ deviceId: 1, createdAt: -1 });
+infoSchema.index({ createdAt: -1 });
 
 const infoModel = mongoose.model("info", infoSchema);
 

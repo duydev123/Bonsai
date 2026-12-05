@@ -19,14 +19,12 @@ import { logger } from "./utils/logger.js";
 
 const PORT = process.env.PORT || 3000;
 const MQTT_BROKER = process.env.MQTT_BROKER || "mqtt://broker.emqx.io:1883";
-const DEVICE_ID = process.env.DEVICE_ID || "garden-01";
 
-
-const topicTelemetry = `garden/${DEVICE_ID}/telemetry`;
-const topicAvailability = `garden/${DEVICE_ID}/availability`;
-const topicPumpState = `garden/${DEVICE_ID}/pump/state`;
-const topicPumpSet = `garden/${DEVICE_ID}/pump/set`;
-const topicModeSet = `garden/${DEVICE_ID}/mode/set`;
+const topicTelemetry = "garden/garden-01/telemetry";
+const topicAvailability = "garden/garden-01/availability";
+const topicPumpState = "garden/garden-01/pump/state";
+const topicPumpSet = "garden/garden-01/pump/set";
+const topicModeSet = "garden/garden-01/mode/set";
 
 
 let espStatus: "online" | "offline" = "offline";
@@ -44,7 +42,6 @@ const io = new Server(httpServer, {
 });
 
 const telemetry = new TelemetryReceiver({
-  deviceId: DEVICE_ID,
   save: SaveTelemetryService,
   onTelemetry: (sample) => io.emit("telemetry", sample),
   onHistoryUpdated: (event) => io.emit("history_updated", event),
@@ -52,7 +49,6 @@ const telemetry = new TelemetryReceiver({
 });
 
 const getDeviceState = () => ({
-  deviceId: DEVICE_ID,
   espStatus,
   pumpStatus,
   pumpMode,
@@ -60,9 +56,8 @@ const getDeviceState = () => ({
   serverNow: new Date().toISOString(),
 });
 
-// Rebuild the last reading after a restart/reconnect without overwriting a newer live sample.
 infoModel.db.on("connected", () => {
-  void GetLatestTelemetryService(DEVICE_ID).then((sample) => {
+  void GetLatestTelemetryService().then((sample) => {
     if (sample) telemetry.restore(sample);
   }).catch((error: unknown) => {
     logger.error("DB", "Không khôi phục được số đo gần nhất:", error instanceof Error ? error.message : error);
@@ -79,7 +74,7 @@ client.on("connect", () => {
     if (err) {
       logger.error("ESP32", "Lỗi subscribe topics:", err.message);
     } else {
-      logger.info("ESP32", `Đã subscribe 3 topic cho thiết bị ${DEVICE_ID}`);
+      logger.info("ESP32", "Đã subscribe 3 topic MQTT");
     }
   });
 });
@@ -88,29 +83,53 @@ client.on("error", (err) => {
   logger.error("ESP32", `Lỗi kết nối MQTT: ${err.message}`);
 });
 
+const parseTelemetryPayload = (raw: string): unknown => {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) return JSON.parse(trimmed);
+
+  // Format CSV tu chip.c++: "nhiet_do,do_am_dat"
+  const parts = trimmed.split(",").map((part) => part.trim());
+  if (parts.length === 2) {
+    return { temperatureC: parts[0], humidityPercent: parts[1] };
+  }
+  throw new Error(`Định dạng telemetry không hợp lệ: "${trimmed}"`);
+};
+
+const parsePumpStatePayload = (
+  raw: string
+): { pump: "ON" | "OFF"; mode?: "AUTO" | "MANUAL" | undefined } => {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    const data = JSON.parse(trimmed);
+    return {
+      pump: data.pump === "ON" ? "ON" : "OFF",
+      mode: data.mode === "AUTO" || data.mode === "MANUAL" ? data.mode : undefined,
+    };
+  }
+
+  // Format CSV tu chip.c++: "ON,MANUAL" hoac "OFF,AUTO"
+  const [rawPump, rawMode] = trimmed.split(",").map((part) => part.trim());
+  return {
+    pump: rawPump === "ON" ? "ON" : "OFF",
+    mode: rawMode === "AUTO" || rawMode === "MANUAL" ? rawMode : undefined,
+  };
+};
+
 
 export const sendPumpCommand = (
   pump: "ON" | "OFF",
-  maxRunSeconds?: number,
-  requestId?: string
+  maxRunSeconds?: number
 ) => {
-  const payload: { pump: "ON" | "OFF"; requestId: string; maxRunSeconds?: number | undefined } = {
-    pump,
-    requestId: requestId || `req-${Date.now()}`,
-  };
-
-  if (
+  const hasValidRunTime =
     typeof maxRunSeconds === "number" &&
     maxRunSeconds >= 1 &&
-    maxRunSeconds <= 300
-  ) {
-    payload.maxRunSeconds = maxRunSeconds;
-  }
+    maxRunSeconds <= 300;
+  const payload = hasValidRunTime ? `${pump},${Math.round(maxRunSeconds)}` : pump;
 
   pumpStatus = pump;
-  io.emit("pump_state", { pump: pumpStatus, mode: pumpMode, requestId: payload.requestId });
-  client.publish(topicPumpSet, JSON.stringify(payload));
-  logger.info("ESP32", `Gửi lệnh bơm -> ${pump}`);
+  io.emit("pump_state", { pump: pumpStatus, mode: pumpMode });
+  client.publish(topicPumpSet, payload);
+  logger.info("ESP32", `Gửi lệnh bơm -> ${payload}`);
 };
 
 
@@ -119,35 +138,28 @@ export const sendModeCommand = (
   thresholdLow?: number,
   thresholdHigh?: number
 ) => {
-  const payload: {
-    mode: "AUTO" | "MANUAL";
-    thresholdLow?: number | undefined;
-    thresholdHigh?: number | undefined;
-  } = { mode };
-
-  if (
+  const hasValidThresholds =
     typeof thresholdLow === "number" &&
     typeof thresholdHigh === "number" &&
     thresholdLow >= 0 &&
     thresholdHigh <= 100 &&
-    thresholdLow < thresholdHigh
-  ) {
-    payload.thresholdLow = thresholdLow;
-    payload.thresholdHigh = thresholdHigh;
-  }
+    thresholdLow < thresholdHigh;
+  const payload = hasValidThresholds
+    ? `${mode},${Math.round(thresholdLow)},${Math.round(thresholdHigh)}`
+    : mode;
 
   pumpMode = mode;
   io.emit("pump_state", { pump: pumpStatus, mode: pumpMode });
-  client.publish(topicModeSet, JSON.stringify(payload));
-  logger.info("ESP32", `Gửi lệnh chế độ -> ${mode}`);
+  client.publish(topicModeSet, payload);
+  logger.info("ESP32", `Gửi lệnh chế độ -> ${payload}`);
 };
 
-// Nhận dữ liệu từ ESP32 Wokwi
+// Nhận dữ liệu từ ESP32
 client.on("message", async (topic, message) => {
   try {
     switch (topic) {
       case topicTelemetry: {
-        const data = JSON.parse(message.toString());
+        const data = parseTelemetryPayload(message.toString());
         await telemetry.receive(data);
         break;
       }
@@ -155,23 +167,19 @@ client.on("message", async (topic, message) => {
       case topicAvailability: {
         const rawStatus = message.toString().trim();
         espStatus = rawStatus === "online" ? "online" : "offline";
-        logger.info("ESP32", `Trạng thái ${DEVICE_ID}: ${espStatus}`);
+        logger.info("ESP32", `Trạng thái thiết bị: ${espStatus}`);
         io.emit("device_status", { status: espStatus });
         break;
       }
 
       case topicPumpState: {
-        const pumpData = JSON.parse(message.toString());
-        pumpStatus = pumpData.pump === "ON" ? "ON" : "OFF";
-        if (pumpData.mode === "AUTO" || pumpData.mode === "MANUAL") {
+        const pumpData = parsePumpStatePayload(message.toString());
+        pumpStatus = pumpData.pump;
+        if (pumpData.mode) {
           pumpMode = pumpData.mode;
         }
         logger.info("ESP32", `Phản hồi bơm: ${pumpStatus} | Chế độ: ${pumpMode}`);
-        io.emit("pump_state", {
-          pump: pumpStatus,
-          mode: pumpMode,
-          requestId: pumpData.requestId,
-        });
+        io.emit("pump_state", { pump: pumpStatus, mode: pumpMode });
         break;
       }
 
@@ -187,19 +195,15 @@ client.on("message", async (topic, message) => {
 io.on("connection", (socket) => {
   logger.info("SOCKET", `Client kết nối: ${socket.id}`);
 
-  // Gửi trạng thái ban đầu ngay khi client kết nối
   socket.emit("initial_state", getDeviceState());
-  // A page may register listeners after Socket.IO has already connected.
   socket.on("request_state", () => socket.emit("initial_state", getDeviceState()));
 
-  // Điều khiển bơm qua Socket
   socket.on("pump_control", (data: { pump: "ON" | "OFF"; maxRunSeconds?: number }) => {
     if (data?.pump === "ON" || data?.pump === "OFF") {
       sendPumpCommand(data.pump, data.maxRunSeconds);
     }
   });
 
-  // Tương thích ngược với socket event cũ của bạn
   socket.on("turn_on_led", () => {
     sendPumpCommand("ON");
   });
@@ -207,7 +211,6 @@ io.on("connection", (socket) => {
     sendPumpCommand("OFF");
   });
 
-  // Cài đặt chế độ AUTO / MANUAL qua Socket
   socket.on("mode_control", (data: {
     mode: "AUTO" | "MANUAL";
     thresholdLow?: number;
@@ -227,7 +230,6 @@ io.on("connection", (socket) => {
 app.use("/api/users", UserRoute);
 app.use("/api/infos", InfoRoute);
 
-// API kiểm tra trạng thái thiết bị và dữ liệu mới nhất
 app.get("/api/device/status", (_req, res) => {
   res.json({
     statusCode: 200,
@@ -235,7 +237,6 @@ app.get("/api/device/status", (_req, res) => {
   });
 });
 
-// API điều khiển bơm từ HTTP
 app.post("/api/device/pump", (req, res) => {
   const { pump, maxRunSeconds } = req.body;
   if (pump !== "ON" && pump !== "OFF") {
@@ -249,7 +250,6 @@ app.post("/api/device/pump", (req, res) => {
   });
 });
 
-// API cấu hình chế độ tưới từ HTTP
 app.post("/api/device/mode", (req, res) => {
   const { mode, thresholdLow, thresholdHigh } = req.body;
   if (mode !== "AUTO" && mode !== "MANUAL") {

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { socket } from "../services/garden.socket";
-import { DEVICE_ID } from "../services/api.config";
 import { getSensorHistory } from "../services/history.service";
 import type { SensorHistory, TimeRange } from "../types/garden";
 
@@ -48,8 +47,7 @@ export default function useSensorHistory(range: TimeRange) {
       }
     };
     const reload = () => { void load(); };
-    const onSaved = (data: { deviceId?: string }) => {
-      if (DEVICE_ID && data.deviceId && data.deviceId !== DEVICE_ID) return;
+    const onSaved = () => {
       if (scheduled === null) {
         scheduled = setTimeout(() => { scheduled = null; reload(); }, 250);
       }

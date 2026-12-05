@@ -6,7 +6,6 @@ import { NormalizeTelemetry, TelemetryToRecord, type TelemetryData } from "./tel
 
 export const SaveInfoService = async (data: Info) => {
   return await infoModel.create({
-    deviceId: data.deviceId || "garden-01",
     temperature: data.temperature,
     moisture: data.moisture,
   });
@@ -23,25 +22,23 @@ export const SaveTelemetryService = async (sample: TelemetryData) => {
   return await infoModel.create(TelemetryToRecord(sample));
 };
 
-export const GetLatestTelemetryService = async (deviceId: string): Promise<TelemetryData | null> => {
+export const GetLatestTelemetryService = async (): Promise<TelemetryData | null> => {
   if (infoModel.db.readyState !== 1) return null;
   const [record] = await infoModel.aggregate<{
-    deviceId: string;
     temperature: number;
     moisture: number;
     createdAt: Date;
   }>([
-    { $match: { deviceId, createdAt: { $lte: new Date() } } },
+    { $match: { createdAt: { $lte: new Date() } } },
     ValidSensorSampleMatch,
     { $sort: { createdAt: -1 } },
     { $limit: 1 },
-    { $project: { _id: 0, deviceId: 1, temperature: 1, moisture: 1, createdAt: 1 } },
+    { $project: { _id: 0, temperature: 1, moisture: 1, createdAt: 1 } },
   ], { maxTimeMS: 10_000 });
   return record ? NormalizeTelemetry({
-    deviceId: record.deviceId,
     temperatureC: record.temperature,
     humidityPercent: record.moisture,
-  }, deviceId, record.createdAt) : null;
+  }, record.createdAt) : null;
 };
 
 interface ChartBucket {
@@ -63,7 +60,7 @@ export const GetChartHistoryService = async (
   const { durationMs, bucketMs } = CHART_RANGES[query.range];
   const from = new Date(Math.floor((now.getTime() - durationMs) / bucketMs) * bucketMs);
   const buckets = await infoModel.aggregate<ChartBucket>(
-    BuildChartPipeline(query.deviceId, from, now, bucketMs),
+    BuildChartPipeline(from, now, bucketMs),
     { maxTimeMS: 10_000 },
   );
   const points = buckets.map((bucket) => ({
