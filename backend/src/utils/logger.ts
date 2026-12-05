@@ -1,4 +1,4 @@
-export type LogLayer = "WEB" | "DB" | "SOCKET" | "ESP32";
+export type LogLayer = "WEB" | "DB" | "SOCKET" | "ESP32" | "EMAIL";
 
 const formatPrefix = (layer: LogLayer) => `[${layer}]`.padEnd(8, " ");
 

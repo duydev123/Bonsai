@@ -4,6 +4,18 @@ export interface TelemetryData {
   updatedAt: string;
 }
 
+export const ParseTelemetryPayload = (raw: string): unknown => {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) return JSON.parse(trimmed);
+
+  // chip.c++ publishes temperature and soil moisture as two CSV fields.
+  const parts = trimmed.split(",").map((part) => part.trim());
+  if (parts.length === 2) {
+    return { temperatureC: parts[0], humidityPercent: parts[1] };
+  }
+  throw new Error(`Định dạng telemetry không hợp lệ: "${trimmed}"`);
+};
+
 const finiteNumber = (value: unknown): number | null => {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value !== "string") return null;
@@ -20,7 +32,10 @@ export const NormalizeTelemetry = (
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return null;
   const data = payload as Record<string, unknown>;
   const temperatureC = finiteNumber(data.temperatureC);
-  const humidityPercent = finiteNumber(data.humidityPercent);
+  // JSON from esp32/main.ino includes a separate air humidity reading.
+  const humidityPercent = finiteNumber(data.soilMoisturePercent === undefined
+    ? data.humidityPercent
+    : data.soilMoisturePercent);
   if (
     temperatureC === null || humidityPercent === null ||
     humidityPercent < 0 || humidityPercent > 100 ||
@@ -54,11 +69,12 @@ export class TelemetryReceiver {
     return this.current;
   }
 
-  async receive(payload: unknown): Promise<boolean> {
+  async receive(payload: unknown, onSample?: (sample: TelemetryData) => void): Promise<boolean> {
     const sample = NormalizeTelemetry(payload, this.options.now?.() ?? new Date());
     if (!sample) return false;
     this.current = sample;
     this.options.onTelemetry(sample);
+    onSample?.(sample);
 
     try {
       await this.options.save(sample);
