@@ -16,14 +16,12 @@ npm install
 npm run dev
 ```
 
-Backend đọc cấu hình `backend/.env`: `MONGO_URL`, `JWT_SECRET`, `MQTT_BROKER`, `DEVICE_ID`, `PORT`. Giữ các thông tin bí mật ở backend.
+Backend đọc `MONGO_URL`, `JWT_SECRET`, `MQTT_BROKER` và `PORT` từ `backend/.env`. Giữ các thông tin bí mật ở backend.
 
 Nếu chạy backend ở địa chỉ khác, tạo `frontend/.env.local`, sau đó khởi động lại Vite:
 
 ```dotenv
 VITE_BACKEND_URL=http://localhost:3000
-# Tùy chọn; bỏ dòng này để dùng DEVICE_ID của backend:
-VITE_DEVICE_ID=garden-01
 ```
 
 Cấu hình cũ `VITE_API_URL=http://localhost:3000/api/users` vẫn được hỗ trợ.
@@ -56,6 +54,22 @@ Sau mỗi lần ghi MongoDB thành công, backend phát `history_updated`; front
 
 Nếu chưa có bản ghi, hiển thị trạng thái trống. Tải lại lỗi thì giữ biểu đồ cũ và báo chưa cập nhật. Các API cũ `/api/infos/history` và điều khiển bơm vẫn được giữ.
 
+## Cảnh báo email CN06
+
+Thêm hai biến sau vào `backend/.env` rồi khởi động lại backend. Dùng địa chỉ người gửi đã xác minh trên Brevo. [Hướng dẫn Brevo Transactional Email](https://developers.brevo.com/docs/send-a-transactional-email)
+
+```dotenv
+BREVO_API_KEY=
+BREVO_SENDER_EMAIL=
+```
+
+- Backend gửi thư riêng đến từng email đã đăng ký trong MongoDB, kể cả khi người dùng đã đóng website.
+- **Đất khô** khi độ ẩm đất dưới 35% liên tục ít nhất 5 phút. Khoảng ngắt giữa hai mẫu hợp lệ vượt 15 giây sẽ bắt đầu lại phép tính thời gian.
+- **Mất tín hiệu** khi backend không nhận được mẫu hợp lệ hay tín hiệu MQTT `online` mới trong hơn 60 giây. Thư ghi mã thiết bị, thời điểm phát hiện, nhiệt độ và độ ẩm đất gần nhất nếu có, theo giờ Việt Nam.
+- Với từng người nhận, thiết bị và loại cảnh báo, MongoDB lưu khoảng giãn cách 30 phút. Nếu Brevo trả `429` hoặc `5xx`, backend thử lại sau ít nhất 1 phút khi điều kiện cảnh báo còn hiệu lực.
+
+Để nghiệm thu, đăng ký bằng email thử nghiệm và chạy `chip.c++`. Giữ độ ẩm đất dưới 35% trong 5 phút để thử cảnh báo đất khô, hoặc ngắt ESP32 hơn 60 giây để thử cảnh báo mất tín hiệu. Đối chiếu thư với log `[EMAIL]` và trang Transactional Logs của Brevo.
+
 ## Kiểm tra
 
 ```powershell
@@ -71,14 +85,10 @@ npm test
 
 Khi trình diễn, thử thay đổi cảm biến, tải lại trang, ngắt/kết nối lại mạng và kiểm tra số đo cùng timestamp trong MongoDB.
 
-### Nhiệt độ trong bản mô phỏng Wokwi
+### Cảm biến trong bản mô phỏng
 
-`frontend/wokwi.c` mặc định dùng **cả nhiệt độ và độ ẩm của DHT22 (GPIO25)**, đọc cùng một lần. Sao chép firmware mới vào sketch trên Wokwi, chạy lại mô phỏng rồi kéo thanh **Temperature** của DHT22; chờ tối đa một chu kỳ 5 giây. Chỉ khởi động lại frontend/backend sẽ không thay đổi firmware đang chạy trên Wokwi.
+`chip.c++` đọc nhiệt độ từ DHT22 trên GPIO21 và độ ẩm đất từ đầu vào analog GPIO34. Để chạy trên Wokwi, đặt `WIFI_SSID` thành `Wokwi-GUEST`. Bản cấu hình Cirkit dùng `CirkitWifi`.
 
-Serial Monitor in nguồn nhiệt độ và JSON `temperatureC`/`humidityPercent` mỗi lần gửi. Nếu dòng báo `not sent`, kiểm tra kết nối MQTT; nếu số trong Serial đã đổi mà web chưa đổi, đối chiếu Broker và `DEVICE_ID` của ESP32 với backend.
-
-Để dùng NTC độc lập làm nguồn nhiệt độ, đặt `TEMPERATURE_FROM_DHT22 = false` và thay đổi nhiệt độ trên **NTC (GPIO34)**. Với cấu hình này, thanh Temperature của DHT22 không tác động tới nhiệt độ hiển thị. Hai cấu hình không tự chuyển đổi nguồn khi cảm biến lỗi.
-
-DHT22 là cảm biến không khí. Bản mô phỏng một DHT22 không thay thế cấu hình hai cảm biến độc lập trong proposal; khi nghiệm thu mẫu thật phải dùng cảm biến đất và cảm biến nhiệt độ riêng đúng thiết kế.
+Firmware gửi CSV `nhiệt_độ,độ_ẩm_đất` mỗi 5 giây lên `garden/garden-01/telemetry` khi có mẫu hợp lệ và đã kết nối MQTT. Với nguồn JSON cũ, backend ưu tiên `soilMoisturePercent` nếu có. Đối chiếu broker trong firmware với `MQTT_BROKER` ở backend nếu số đo đổi trên Serial Monitor mà website chưa cập nhật.
 
 Tài liệu: [Chart.js mixed charts](https://www.chartjs.org/docs/latest/charts/mixed.html), [Chart.js plugins](https://www.chartjs.org/docs/latest/developers/plugins.html).

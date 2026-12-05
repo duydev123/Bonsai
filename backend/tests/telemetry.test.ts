@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import infoModel from "../src/modules/infos/info.model.js";
 import { GetLatestTelemetryService, SaveTelemetryService } from "../src/modules/infos/info.service.js";
-import { NormalizeTelemetry, TelemetryReceiver, TelemetryToRecord, type TelemetryData } from "../src/modules/infos/telemetry.js";
+import { NormalizeTelemetry, ParseTelemetryPayload, TelemetryReceiver, TelemetryToRecord, type TelemetryData } from "../src/modules/infos/telemetry.js";
 
 const now = new Date("2026-12-01T10:15:30.123Z");
-const payload = { deviceId: "garden-01", temperatureC: 27.46, humidityPercent: 68.25 };
-const sample = NormalizeTelemetry(payload, "garden-01", now)!;
+const payload = { temperatureC: 27.46, humidityPercent: 68.25 };
+const sample = NormalizeTelemetry(payload, now)!;
 
 const MockDatabaseState = (t: TestContext, value: number) => {
   const original = Object.getOwnPropertyDescriptor(infoModel.db, "readyState");
@@ -18,13 +18,13 @@ const MockDatabaseState = (t: TestContext, value: number) => {
 };
 
 test("telemetry keeps full numeric precision and uses one server receive time", () => {
-  assert.deepEqual(NormalizeTelemetry({ ...payload, updatedAt: "1999-01-01T00:00:00Z" }, "garden-01", now), {
+  assert.deepEqual(NormalizeTelemetry({ ...payload, updatedAt: "1999-01-01T00:00:00Z" }, now), {
     ...payload,
     updatedAt: now.toISOString(),
   });
-  assert.deepEqual(NormalizeTelemetry({ temperatureC: " 27.46 ", humidityPercent: "6.825e1" }, "garden-01", now), sample);
+  assert.deepEqual(NormalizeTelemetry({ temperatureC: " 27.46 ", humidityPercent: "6.825e1" }, now), sample);
   for (const humidityPercent of [0, 100]) {
-    assert.equal(NormalizeTelemetry({ ...payload, humidityPercent }, "garden-01", now)?.humidityPercent, humidityPercent);
+    assert.equal(NormalizeTelemetry({ ...payload, humidityPercent }, now)?.humidityPercent, humidityPercent);
   }
   const stored = TelemetryToRecord(sample);
   assert.equal(stored.createdAt.toISOString(), sample.updatedAt);
@@ -33,16 +33,25 @@ test("telemetry keeps full numeric precision and uses one server receive time", 
   assert.equal(stored.moisture, payload.humidityPercent);
 });
 
-test("telemetry rejects malformed numbers, wrong devices and out-of-range humidity", () => {
+test("CSV and JSON telemetry normalize the same soil reading", () => {
+  const csv = ParseTelemetryPayload("27.46, 0");
+  const json = ParseTelemetryPayload('{"deviceId":"garden-01","temperatureC":27.46,"humidityPercent":80,"soilMoisturePercent":0}');
+  const expected = { ...sample, humidityPercent: 0 };
+  assert.deepEqual(NormalizeTelemetry(csv, now), expected);
+  assert.deepEqual(NormalizeTelemetry(json, now), expected);
+  assert.equal(NormalizeTelemetry(ParseTelemetryPayload("27.46,-1"), now), null);
+  assert.equal(NormalizeTelemetry({ ...payload, soilMoisturePercent: null }, now), null);
+});
+
+test("telemetry rejects malformed numbers and out-of-range humidity", () => {
   for (const invalid of [NaN, Infinity, -Infinity, "Infinity", "NaN", "27.4abc", "", " ", "0x20", null, true, [], {}]) {
-    assert.equal(NormalizeTelemetry({ ...payload, temperatureC: invalid }, "garden-01", now), null);
-    assert.equal(NormalizeTelemetry({ ...payload, humidityPercent: invalid }, "garden-01", now), null);
+    assert.equal(NormalizeTelemetry({ ...payload, temperatureC: invalid }, now), null);
+    assert.equal(NormalizeTelemetry({ ...payload, humidityPercent: invalid }, now), null);
   }
-  for (const invalid of [null, [], "{}", {}, { ...payload, deviceId: "garden-02" }, { ...payload, deviceId: 1 },
-    { ...payload, humidityPercent: -0.1 }, { ...payload, humidityPercent: 100.1 }]) {
-    assert.equal(NormalizeTelemetry(invalid, "garden-01", now), null);
+  for (const invalid of [null, [], "{}", {}, { ...payload, humidityPercent: -0.1 }, { ...payload, humidityPercent: 100.1 }]) {
+    assert.equal(NormalizeTelemetry(invalid, now), null);
   }
-  assert.equal(NormalizeTelemetry(payload, "garden-01", new Date("invalid")), null);
+  assert.equal(NormalizeTelemetry(payload, new Date("invalid")), null);
 });
 
 test("live telemetry is emitted before persistence; charts invalidate only after a successful save", async () => {
@@ -50,7 +59,6 @@ test("live telemetry is emitted before persistence; charts invalidate only after
   const persisted = new Promise<void>((resolve) => { finishSave = resolve; });
   const events: unknown[] = [];
   const receiver = new TelemetryReceiver({
-    deviceId: "garden-01",
     now: () => now,
     save: async (reading) => { events.push(["save", reading]); await persisted; },
     onTelemetry: (reading) => events.push(["telemetry", reading]),
@@ -63,7 +71,7 @@ test("live telemetry is emitted before persistence; charts invalidate only after
   assert.deepEqual(events, [["telemetry", sample], ["save", sample]]);
   finishSave();
   assert.equal(await pending, true);
-  assert.deepEqual(events.at(-1), ["history_updated", { deviceId: "garden-01", recordedAt: now.toISOString() }]);
+  assert.deepEqual(events.at(-1), ["history_updated", { recordedAt: now.toISOString() }]);
   const count = events.length;
   assert.equal(await receiver.receive({ ...payload, temperatureC: "bad" }), false);
   assert.equal(events.length, count);
@@ -75,7 +83,6 @@ test("failed persistence keeps the live value without telling charts that it was
   const errors: unknown[] = [];
   const history: unknown[] = [];
   const receiver = new TelemetryReceiver({
-    deviceId: "garden-01",
     now: () => now,
     save: async () => { throw failed; },
     onTelemetry: () => {},
@@ -94,7 +101,6 @@ test("a slow earlier save does not block or roll back a newer live reading", asy
   const history: string[] = [];
   let receivedMs = now.getTime();
   const receiver = new TelemetryReceiver({
-    deviceId: "garden-01",
     now: () => new Date(receivedMs),
     save: () => new Promise<void>((resolve) => { finish.push(resolve); }),
     onTelemetry: (reading) => samples.push(reading),
@@ -117,10 +123,9 @@ test("a slow earlier save does not block or roll back a newer live reading", asy
 
 test("recovery restores persisted values without replacing newer live readings", async () => {
   const restoredAt = new Date(now.getTime() - 30_000);
-  const restored = NormalizeTelemetry({ ...payload, temperatureC: 22 }, "garden-01", restoredAt)!;
+  const restored = NormalizeTelemetry({ ...payload, temperatureC: 22 }, restoredAt)!;
   const liveEvents: TelemetryData[] = [];
   const receiver = new TelemetryReceiver({
-    deviceId: "garden-01",
     now: () => now,
     save: async () => {},
     onTelemetry: (reading) => liveEvents.push(reading),
@@ -131,7 +136,6 @@ test("recovery restores persisted values without replacing newer live readings",
   assert.deepEqual(receiver.latest, restored);
   await receiver.receive(payload);
   assert.equal(receiver.restore(restored), false);
-  assert.equal(receiver.restore({ ...sample, deviceId: "garden-02" }), false);
   assert.deepEqual(receiver.latest, sample);
   assert.equal(liveEvents.length, 2);
 });
@@ -144,15 +148,14 @@ test("persistence receives exactly the same timestamp as the live sample", async
   assert.deepEqual(stored, TelemetryToRecord(sample));
 });
 
-test("recovery queries the configured device and retains the original recorded time", async (t) => {
+test("recovery reads the latest stored sample and retains its original recorded time", async (t) => {
   MockDatabaseState(t, 1);
   const aggregate = t.mock.method(infoModel, "aggregate", async () => [{
-    deviceId: "garden-01", temperature: payload.temperatureC, moisture: payload.humidityPercent, createdAt: now,
+    temperature: payload.temperatureC, moisture: payload.humidityPercent, createdAt: now,
   }]);
-  const recovered = await GetLatestTelemetryService("garden-01");
+  const recovered = await GetLatestTelemetryService();
   assert.deepEqual(recovered, sample);
   const pipeline = aggregate.mock.calls[0]!.arguments[0];
-  assert.equal(pipeline[0].$match.deviceId, "garden-01");
   assert.ok(pipeline[0].$match.createdAt.$lte instanceof Date);
   assert.ok(pipeline.some((stage) => stage.$sort?.createdAt === -1));
   assert.ok(pipeline.some((stage) => stage.$limit === 1));
@@ -163,7 +166,7 @@ test("disconnected storage is not buffered and cannot return a fabricated last r
   const create = t.mock.method(infoModel, "create", () => { throw new Error("must not save"); });
   const aggregate = t.mock.method(infoModel, "aggregate", () => { throw new Error("must not query"); });
   await assert.rejects(SaveTelemetryService(sample), { statusCode: 503 });
-  assert.equal(await GetLatestTelemetryService("garden-01"), null);
+  assert.equal(await GetLatestTelemetryService(), null);
   assert.equal(create.mock.callCount(), 0);
   assert.equal(aggregate.mock.callCount(), 0);
 });
@@ -175,6 +178,6 @@ test("schema validation also rejects nonfinite and out-of-range values from the 
     { temperature: 25, moisture: -1 },
     { temperature: 25, moisture: 101 },
   ]) {
-    await assert.rejects(new infoModel({ deviceId: "garden-01", ...value }).validate());
+    await assert.rejects(new infoModel(value).validate());
   }
 });

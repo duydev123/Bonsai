@@ -8,9 +8,10 @@ import { Server } from "socket.io";
 import mqtt from "mqtt";
 
 import { ConnectToMongoDB } from "./configs/db.js";
+import { StartGardenEmailAlerts } from "./modules/alerts/email-alert.service.js";
 import infoModel from "./modules/infos/info.model.js";
 import { GetLatestTelemetryService, SaveTelemetryService } from "./modules/infos/info.service.js";
-import { TelemetryReceiver } from "./modules/infos/telemetry.js";
+import { ParseTelemetryPayload, TelemetryReceiver } from "./modules/infos/telemetry.js";
 import InfoRoute from "./modules/infos/info.route.js";
 import UserRoute from "./modules/users/user.route.js";
 import { GlobalErrorHandler } from "./utils/ErrorHandler.js";
@@ -19,12 +20,13 @@ import { logger } from "./utils/logger.js";
 
 const PORT = process.env.PORT || 3000;
 const MQTT_BROKER = process.env.MQTT_BROKER || "mqtt://broker.emqx.io:1883";
+const DEVICE_ID = "garden-01";
 
-const topicTelemetry = "garden/garden-01/telemetry";
-const topicAvailability = "garden/garden-01/availability";
-const topicPumpState = "garden/garden-01/pump/state";
-const topicPumpSet = "garden/garden-01/pump/set";
-const topicModeSet = "garden/garden-01/mode/set";
+const topicTelemetry = `garden/${DEVICE_ID}/telemetry`;
+const topicAvailability = `garden/${DEVICE_ID}/availability`;
+const topicPumpState = `garden/${DEVICE_ID}/pump/state`;
+const topicPumpSet = `garden/${DEVICE_ID}/pump/set`;
+const topicModeSet = `garden/${DEVICE_ID}/mode/set`;
 
 
 let espStatus: "online" | "offline" = "offline";
@@ -40,6 +42,8 @@ const httpServer = createHTTPServer(app);
 const io = new Server(httpServer, {
   cors: { origin: "*" },
 });
+
+const emailAlerts = StartGardenEmailAlerts(DEVICE_ID);
 
 const telemetry = new TelemetryReceiver({
   save: SaveTelemetryService,
@@ -83,17 +87,7 @@ client.on("error", (err) => {
   logger.error("ESP32", `Lỗi kết nối MQTT: ${err.message}`);
 });
 
-const parseTelemetryPayload = (raw: string): unknown => {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("{")) return JSON.parse(trimmed);
-
-  // Format CSV tu chip.c++: "nhiet_do,do_am_dat"
-  const parts = trimmed.split(",").map((part) => part.trim());
-  if (parts.length === 2) {
-    return { temperatureC: parts[0], humidityPercent: parts[1] };
-  }
-  throw new Error(`Định dạng telemetry không hợp lệ: "${trimmed}"`);
-};
+client.on("close", () => emailAlerts?.interruptMeasurements());
 
 const parsePumpStatePayload = (
   raw: string
@@ -155,18 +149,22 @@ export const sendModeCommand = (
 };
 
 // Nhận dữ liệu từ ESP32
-client.on("message", async (topic, message) => {
+client.on("message", async (topic, message, packet) => {
   try {
     switch (topic) {
       case topicTelemetry: {
-        const data = parseTelemetryPayload(message.toString());
-        await telemetry.receive(data);
+        const data = ParseTelemetryPayload(message.toString());
+        await telemetry.receive(data, packet.retain ? undefined : emailAlerts?.recordSample);
         break;
       }
 
       case topicAvailability: {
         const rawStatus = message.toString().trim();
         espStatus = rawStatus === "online" ? "online" : "offline";
+        if (!packet.retain) {
+          if (rawStatus === "online") emailAlerts?.recordOnline();
+          else if (rawStatus === "offline") emailAlerts?.interruptMeasurements();
+        }
         logger.info("ESP32", `Trạng thái thiết bị: ${espStatus}`);
         io.emit("device_status", { status: espStatus });
         break;
