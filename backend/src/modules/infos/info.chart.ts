@@ -24,35 +24,21 @@ export const ValidSensorSampleMatch: PipelineStage.Match = {
   },
 };
 
-export const ParseChartQuery = (
-  query: { range?: unknown; deviceId?: unknown },
-  defaultDeviceId = process.env.DEVICE_ID || "garden-01",
-): ChartQuery => {
+export const ParseChartQuery = (query: { range?: unknown }): ChartQuery => {
   const range = query.range === undefined ? "30m" : query.range;
   if (typeof range !== "string" || !Object.hasOwn(CHART_RANGES, range)) {
     throw new AppError("Khoảng thời gian phải là 30m, 1h, 24h hoặc 7d", 400);
   }
 
-  const rawDeviceId = query.deviceId === undefined ? defaultDeviceId : query.deviceId;
-  if (
-    typeof rawDeviceId !== "string" ||
-    !rawDeviceId.trim() ||
-    rawDeviceId.length > 128 ||
-    /[\u0000-\u001f\u007f]/u.test(rawDeviceId)
-  ) {
-    throw new AppError("Mã thiết bị phải là chuỗi từ 1 đến 128 ký tự", 400);
-  }
-
-  return { range: range as ChartRange, deviceId: rawDeviceId.trim() };
+  return { range: range as ChartRange };
 };
 
 export const BuildChartPipeline = (
-  deviceId: string,
   from: Date,
   to: Date,
   bucketMs: number,
 ): PipelineStage[] => [
-  { $match: { deviceId, createdAt: { $gte: from, $lte: to } } },
+  { $match: { createdAt: { $gte: from, $lte: to } } },
   ValidSensorSampleMatch,
   {
     $group: {

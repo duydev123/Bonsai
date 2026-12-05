@@ -1,5 +1,4 @@
 export interface TelemetryData {
-  deviceId: string;
   temperatureC: number;
   humidityPercent: number;
   updatedAt: string;
@@ -16,13 +15,10 @@ const finiteNumber = (value: unknown): number | null => {
 
 export const NormalizeTelemetry = (
   payload: unknown,
-  deviceId: string,
   receivedAt = new Date(),
 ): TelemetryData | null => {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return null;
   const data = payload as Record<string, unknown>;
-  // The subscribed MQTT topic determines the device; never relabel another device's sample.
-  if (data.deviceId !== undefined && data.deviceId !== deviceId) return null;
   const temperatureC = finiteNumber(data.temperatureC);
   const humidityPercent = finiteNumber(data.humidityPercent);
   if (
@@ -31,24 +27,21 @@ export const NormalizeTelemetry = (
     !Number.isFinite(receivedAt.getTime())
   ) return null;
 
-  return { deviceId, temperatureC, humidityPercent, updatedAt: receivedAt.toISOString() };
+  return { temperatureC, humidityPercent, updatedAt: receivedAt.toISOString() };
 };
 
 export const TelemetryToRecord = (sample: TelemetryData) => ({
-  deviceId: sample.deviceId,
   temperature: sample.temperatureC,
   moisture: sample.humidityPercent,
-  // Keep the same receive time in live cards and persisted chart history.
   createdAt: new Date(sample.updatedAt),
   updatedAt: new Date(sample.updatedAt),
 });
 
 interface TelemetryReceiverOptions {
-  deviceId: string;
   now?: () => Date;
   save: (sample: TelemetryData) => Promise<unknown>;
   onTelemetry: (sample: TelemetryData) => void;
-  onHistoryUpdated: (event: { deviceId: string; recordedAt: string }) => void;
+  onHistoryUpdated: (event: { recordedAt: string }) => void;
   onSaveError: (error: unknown) => void;
 }
 
@@ -62,14 +55,14 @@ export class TelemetryReceiver {
   }
 
   async receive(payload: unknown): Promise<boolean> {
-    const sample = NormalizeTelemetry(payload, this.options.deviceId, this.options.now?.() ?? new Date());
+    const sample = NormalizeTelemetry(payload, this.options.now?.() ?? new Date());
     if (!sample) return false;
     this.current = sample;
     this.options.onTelemetry(sample);
 
     try {
       await this.options.save(sample);
-      this.options.onHistoryUpdated({ deviceId: sample.deviceId, recordedAt: sample.updatedAt });
+      this.options.onHistoryUpdated({ recordedAt: sample.updatedAt });
     } catch (error) {
       this.options.onSaveError(error);
     }
@@ -77,10 +70,9 @@ export class TelemetryReceiver {
   }
 
   restore(sample: TelemetryData): boolean {
-    if (
-      sample.deviceId !== this.options.deviceId ||
-      (this.current && Date.parse(sample.updatedAt) <= Date.parse(this.current.updatedAt))
-    ) return false;
+    if (this.current && Date.parse(sample.updatedAt) <= Date.parse(this.current.updatedAt)) {
+      return false;
+    }
 
     this.current = sample;
     this.options.onTelemetry(sample);

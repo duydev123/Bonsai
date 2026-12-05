@@ -1,13 +1,13 @@
 import axios from "axios";
 import type { ApiResponse } from "../types/auth";
 import type { DeviceSnapshot, SensorHistory, TimeRange } from "../types/garden";
-import { BACKEND_URL, DEVICE_ID } from "./api.config";
+import { BACKEND_URL } from "./api.config";
 import { getStoredToken } from "./auth.service";
 
 export async function getSensorHistory(range: TimeRange, signal: AbortSignal): Promise<SensorHistory> {
   const token = getStoredToken();
   const { data } = await axios.get<ApiResponse<SensorHistory>>(`${BACKEND_URL}/api/infos/chart`, {
-    params: { range, deviceId: DEVICE_ID },
+    params: { range },
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     signal,
     timeout: 12_000,

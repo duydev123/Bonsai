@@ -1,12 +1,10 @@
 export interface TelemetryData {
-  deviceId?: string;
   temperatureC?: number;
   humidityPercent?: number;
   updatedAt?: string;
 }
 
 export interface DeviceSnapshot {
-  deviceId?: string;
   espStatus: "online" | "offline";
   pumpStatus: "ON" | "OFF";
   pumpMode: "MANUAL" | "AUTO";
@@ -24,7 +22,6 @@ export interface SensorHistoryPoint {
 }
 
 export interface SensorHistory {
-  deviceId: string;
   range: TimeRange;
   from: string;
   to: string;
