@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import mongoose from "mongoose";
+import nodemailer, { type SendMailOptions } from "nodemailer";
 import { GardenAlertMonitor } from "../src/modules/alerts/garden-alert.js";
-import { SendAlertToUsers, SendBrevoAlert } from "../src/modules/alerts/email-alert.service.js";
+import { BuildAlertEmail, SendAlertToUsers } from "../src/modules/alerts/email-alert.service.js";
+import { GetAlertEmailSender } from "../src/modules/alerts/email-transport.js";
 import { NormalizeTelemetry, ParseTelemetryPayload, TelemetryReceiver } from "../src/modules/infos/telemetry.js";
 import { UserModel } from "../src/modules/users/user.model.js";
 
 const deviceId = "garden-01";
 const start = Date.parse("2026-12-04T01:00:00Z");
-const config = { apiKey: "test-key", senderEmail: "garden@example.test" };
+const brevoEnv = { BREVO_API_KEY: "test-key", BREVO_SENDER_EMAIL: "garden@example.test" };
+const gmailEnv = { GMAIL_USER: "garden@gmail.test", GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop" };
 const sample = (elapsedSeconds: number) => NormalizeTelemetry({
   temperatureC: 27.5, humidityPercent: 20,
 }, new Date(start + elapsedSeconds * 1_000))!;
@@ -70,21 +73,47 @@ test("Brevo receives a private email with the actual reading and Vietnam time", 
   for (let second = 0; second <= 300; second += 5) monitor.recordSample(sample(second));
 
   const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _init: RequestInit) => new Response(null, { status: 201 }));
-  assert.equal(await SendBrevoAlert(config, "user@example.test", monitor.getAlert(start + 300_000)!), 201);
+  const sender = GetAlertEmailSender(brevoEnv)!;
+  const message = BuildAlertEmail(monitor.getAlert(start + 300_000)!);
+  assert.deepEqual(await sender.send({ to: "user@example.test", ...message }), { status: "accepted" });
   const [url, request] = fetch.mock.calls[0]!.arguments;
   assert.equal(url, "https://api.brevo.com/v3/smtp/email");
   assert.equal(request.method, "POST");
-  assert.equal(new Headers(request.headers).get("api-key"), config.apiKey);
+  assert.equal(new Headers(request.headers).get("api-key"), brevoEnv.BREVO_API_KEY);
   const body = JSON.parse(request.body as string);
   assert.deepEqual(body.to, [{ email: "user@example.test" }]);
-  assert.equal(body.sender.email, config.senderEmail);
+  assert.equal(body.sender.email, brevoEnv.BREVO_SENDER_EMAIL);
   assert.match(body.subject, /đất khô/);
   assert.match(body.textContent, /20,0%/);
   assert.match(body.textContent, /27,5 °C/);
   assert.match(body.textContent, /08:05:00|8:05:00/);
 });
 
-test("a failed recipient can retry while a recipient Brevo accepted stays on cooldown", async (t) => {
+test("Gmail uses the authenticated address and takes priority over configured Brevo", async (t) => {
+  const emails: SendMailOptions[] = [];
+  const createTransport = t.mock.method(nodemailer, "createTransport", (_options: unknown) => ({
+    sendMail: async (mail: SendMailOptions) => {
+      emails.push(mail);
+      return { accepted: ["user@example.test"] };
+    },
+  }));
+
+  const sender = GetAlertEmailSender({ ...brevoEnv, ...gmailEnv })!;
+  assert.equal(sender.name, "Gmail SMTP");
+  const alert = new GardenAlertMonitor(deviceId, start - 61_000).getAlert(start)!;
+  const message = BuildAlertEmail(alert);
+  assert.deepEqual(await sender.send({ to: "user@example.test", ...message }), { status: "accepted" });
+  const options = createTransport.mock.calls[0]!.arguments[0];
+  assert.equal(options.service, "gmail");
+  assert.deepEqual(options.auth, { user: gmailEnv.GMAIL_USER, pass: "abcdefghijklmnop" });
+  assert.deepEqual(emails, [{
+    from: { name: "Smart Garden", address: gmailEnv.GMAIL_USER },
+    to: { name: "", address: "user@example.test" },
+    ...message,
+  }]);
+});
+
+test("a temporary Gmail rejection retries while an accepted recipient stays on cooldown", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: start });
   const alert = new GardenAlertMonitor(deviceId, start - 61_000).getAlert()!;
   const emails = ["first@example.test", "second@example.test"];
@@ -103,17 +132,21 @@ test("a failed recipient can retry while a recipient Brevo accepted stays on coo
     reserved.set(filter._id, update.$set.nextAttemptAt.getTime());
   });
   const sent: string[] = [];
-  t.mock.method(globalThis, "fetch", async (_url: string, request: RequestInit) => {
-    const email = JSON.parse(request.body as string).to[0].email;
-    const failed = email === emails[1] && !sent.includes(email);
-    sent.push(email);
-    return new Response(null, { status: failed ? 503 : 201 });
-  });
+  t.mock.method(nodemailer, "createTransport", () => ({
+    sendMail: async (mail: { to: { address: string } }) => {
+      const email = mail.to.address;
+      const failed = email === emails[1] && !sent.includes(email);
+      sent.push(email);
+      if (failed) throw Object.assign(new Error("Temporary rejection"), { responseCode: 451 });
+      return { accepted: [email] };
+    },
+  }));
+  const sender = GetAlertEmailSender(gmailEnv)!;
 
-  await SendAlertToUsers(config, alert);
-  await SendAlertToUsers(config, alert);
+  await SendAlertToUsers(sender, alert);
+  await SendAlertToUsers(sender, alert);
   assert.deepEqual(sent, emails);
   t.mock.timers.tick(60_000);
-  await SendAlertToUsers(config, alert);
+  await SendAlertToUsers(sender, alert);
   assert.deepEqual(sent, [...emails, emails[1]]);
 });

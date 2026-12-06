@@ -56,19 +56,23 @@ Nếu chưa có bản ghi, hiển thị trạng thái trống. Tải lại lỗi
 
 ## Cảnh báo email CN06
 
-Thêm hai biến sau vào `backend/.env` rồi khởi động lại backend. Dùng địa chỉ người gửi đã xác minh trên Brevo. [Hướng dẫn Brevo Transactional Email](https://developers.brevo.com/docs/send-a-transactional-email)
+Để gửi qua Gmail SMTP, bật xác minh hai bước trên tài khoản Google rồi tạo **Mật khẩu ứng dụng** tên `Bonsai CN06`. [Bật xác minh hai bước](https://myaccount.google.com/signinoptions/two-step-verification) · [Tạo mật khẩu ứng dụng](https://myaccount.google.com/apppasswords)
 
 ```dotenv
-BREVO_API_KEY=
-BREVO_SENDER_EMAIL=
+GMAIL_USER=
+GMAIL_APP_PASSWORD=
 ```
+
+Điền địa chỉ Gmail và mật khẩu ứng dụng vào `backend/.env`, rồi khởi động lại backend. Nhật ký sẽ ghi `[EMAIL] Đã bật cảnh báo qua Gmail SMTP`. Nếu Google ẩn mục **Mật khẩu ứng dụng**, xem các yêu cầu của loại tài khoản trong [trợ giúp Google](https://support.google.com/accounts/answer/185833).
+
+Khi cả hai biến Gmail để trống, backend dùng Brevo nếu `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` đã được thiết lập. [Hướng dẫn Brevo](https://developers.brevo.com/docs/send-a-transactional-email)
 
 - Backend gửi thư riêng đến từng email đã đăng ký trong MongoDB, kể cả khi người dùng đã đóng website.
 - **Đất khô** khi độ ẩm đất dưới 35% liên tục ít nhất 5 phút. Khoảng ngắt giữa hai mẫu hợp lệ vượt 15 giây sẽ bắt đầu lại phép tính thời gian.
 - **Mất tín hiệu** khi backend không nhận được mẫu hợp lệ hay tín hiệu MQTT `online` mới trong hơn 60 giây. Thư ghi mã thiết bị, thời điểm phát hiện, nhiệt độ và độ ẩm đất gần nhất nếu có, theo giờ Việt Nam.
-- Với từng người nhận, thiết bị và loại cảnh báo, MongoDB lưu khoảng giãn cách 30 phút. Nếu Brevo trả `429` hoặc `5xx`, backend thử lại sau ít nhất 1 phút khi điều kiện cảnh báo còn hiệu lực.
+- Với từng người nhận, thiết bị và loại cảnh báo, MongoDB lưu khoảng giãn cách 30 phút. Backend thử lại sau ít nhất 1 phút khi điều kiện cảnh báo còn hiệu lực và dịch vụ báo lỗi tạm thời. Lỗi tạm thời gồm SMTP `4xx` của Gmail và HTTP `429` hoặc `5xx` của Brevo.
 
-Để nghiệm thu, đăng ký bằng email thử nghiệm và chạy `chip.c++`. Giữ độ ẩm đất dưới 35% trong 5 phút để thử cảnh báo đất khô, hoặc ngắt ESP32 hơn 60 giây để thử cảnh báo mất tín hiệu. Đối chiếu thư với log `[EMAIL]` và trang Transactional Logs của Brevo.
+Để nghiệm thu, đăng ký bằng email thử nghiệm và chạy `chip.c++`. Giữ độ ẩm đất dưới 35% trong 5 phút để thử cảnh báo đất khô, hoặc ngắt ESP32 hơn 60 giây để thử cảnh báo mất tín hiệu. Đối chiếu log `[EMAIL]` với thư trong hộp thư người nhận.
 
 ## Kiểm tra
 
