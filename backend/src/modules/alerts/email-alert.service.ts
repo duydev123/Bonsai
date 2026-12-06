@@ -1,11 +1,11 @@
 import mongoose from "mongoose";
 import { logger } from "../../utils/logger.js";
 import { UserModel } from "../users/user.model.js";
+import { GetAlertEmailSender, type AlertEmail, type DeliveryResult, type EmailSender } from "./email-transport.js";
 import { DRY_SOIL_THRESHOLD, GardenAlertMonitor, type GardenAlert } from "./garden-alert.js";
 
 const COOLDOWN_MS = 30 * 60_000;
 const RETRY_INTERVAL_MS = 60_000;
-const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 
 const deliverySchema = new mongoose.Schema({
   _id: { type: String, required: true },
@@ -13,11 +13,6 @@ const deliverySchema = new mongoose.Schema({
 }, { bufferCommands: false });
 deliverySchema.index({ nextAttemptAt: 1 }, { expireAfterSeconds: 0 });
 const DeliveryModel = mongoose.model("email_alert_delivery", deliverySchema);
-
-interface BrevoConfig {
-  apiKey: string;
-  senderEmail: string;
-}
 
 const dateTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -29,7 +24,7 @@ const reading = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 1,
 });
 
-export const SendBrevoAlert = async (config: BrevoConfig, email: string, alert: GardenAlert): Promise<number> => {
+export const BuildAlertEmail = (alert: GardenAlert): Omit<AlertEmail, "to"> => {
   const drySoil = alert.kind === "dry-soil";
   const subject = drySoil ? "[Smart Garden] Cảnh báo đất khô" : "[Smart Garden] Thiết bị mất tín hiệu";
   const reason = drySoil
@@ -52,25 +47,7 @@ export const SendBrevoAlert = async (config: BrevoConfig, email: string, alert: 
     lines.push("", "Chưa có số đo trong phiên theo dõi hiện tại.");
   }
 
-  const response = await fetch(BREVO_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "api-key": config.apiKey,
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    body: JSON.stringify({
-      sender: { name: "Smart Garden", email: config.senderEmail },
-      to: [{ email }],
-      subject,
-      textContent: lines.join("\n"),
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-
-  // The status records whether Brevo accepted the request. The provider body may contain recipient data.
-  void response.body?.cancel().catch(() => {});
-  return response.status;
+  return { subject, text: lines.join("\n") };
 };
 
 const reserveDelivery = async (id: string, now: number): Promise<Date | null> => {
@@ -89,8 +66,9 @@ const reserveDelivery = async (id: string, now: number): Promise<Date | null> =>
   }
 };
 
-export const SendAlertToUsers = async (config: BrevoConfig, alert: GardenAlert): Promise<void> => {
+export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert): Promise<void> => {
   let accepted = 0;
+  const message = BuildAlertEmail(alert);
   const users = UserModel.find({ email: { $type: "string", $ne: "" } })
     .select({ email: 1, _id: 0 }).lean().maxTimeMS(5_000).cursor();
   for await (const user of users) {
@@ -100,22 +78,22 @@ export const SendAlertToUsers = async (config: BrevoConfig, alert: GardenAlert):
     const reservedUntil = await reserveDelivery(id, Date.now());
     if (!reservedUntil) continue;
 
-    let status: number;
+    let result: DeliveryResult;
     try {
-      status = await SendBrevoAlert(config, email, alert);
+      result = await sender.send({ to: email, ...message });
     } catch {
-      // Brevo may have accepted the request before a timeout or connection failure.
-      logger.warn("EMAIL", "Chưa xác định được Brevo đã nhận yêu cầu. Giữ thời gian chờ để tránh gửi trùng.");
+      // A provider may accept a message before a connection failure reaches the backend.
+      logger.warn("EMAIL", `Chưa xác định được ${sender.name} đã nhận thư. Giữ thời gian chờ để tránh gửi trùng.`);
       continue;
     }
 
-    if (status === 201) {
+    if (result.status === "accepted") {
       accepted += 1;
       continue;
     }
 
-    logger.warn("EMAIL", `Brevo từ chối yêu cầu gửi (HTTP ${status}).`);
-    if (status === 429 || status >= 500) {
+    logger.warn("EMAIL", `${sender.name} từ chối yêu cầu gửi (${result.reason}).`);
+    if (result.status === "retry") {
       await DeliveryModel.updateOne(
         { _id: id, nextAttemptAt: reservedUntil },
         { $set: { nextAttemptAt: new Date(Date.now() + RETRY_INTERVAL_MS) } },
@@ -123,18 +101,14 @@ export const SendAlertToUsers = async (config: BrevoConfig, alert: GardenAlert):
     }
   }
 
-  if (accepted > 0) logger.info("EMAIL", `Brevo đã nhận ${accepted} yêu cầu gửi cảnh báo (${alert.kind}).`);
+  if (accepted > 0) logger.info("EMAIL", `${sender.name} đã nhận ${accepted} yêu cầu gửi cảnh báo (${alert.kind}).`);
 };
 
 export const StartGardenEmailAlerts = (deviceId: string): GardenAlertMonitor | null => {
-  const apiKey = process.env.BREVO_API_KEY?.trim();
-  const senderEmail = process.env.BREVO_SENDER_EMAIL?.trim();
-  if (!apiKey || !senderEmail) {
-    logger.info("EMAIL", "Cần BREVO_API_KEY và BREVO_SENDER_EMAIL để bật cảnh báo qua Brevo.");
-    return null;
-  }
+  const sender = GetAlertEmailSender();
+  if (!sender) return null;
+  logger.info("EMAIL", `Đã bật cảnh báo qua ${sender.name}.`);
 
-  const config = { apiKey, senderEmail };
   const monitor = new GardenAlertMonitor(deviceId);
   const nextCheck = { "dry-soil": 0, "signal-lost": 0 };
   let sending = false;
@@ -146,7 +120,7 @@ export const StartGardenEmailAlerts = (deviceId: string): GardenAlertMonitor | n
     if (!alert || now < nextCheck[alert.kind]) return;
 
     sending = true;
-    void SendAlertToUsers(config, alert)
+    void SendAlertToUsers(sender, alert)
       .catch(() => logger.error("EMAIL", "Không truy cập được danh sách người nhận hoặc trạng thái gửi trong MongoDB."))
       .finally(() => {
         nextCheck[alert.kind] = Date.now() + RETRY_INTERVAL_MS;
