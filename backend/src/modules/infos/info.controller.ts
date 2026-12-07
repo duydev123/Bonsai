@@ -5,6 +5,7 @@ import { SaveInfoService, GetLatestInfoService, GetChartHistoryService } from ".
 import { ParseChartQuery } from "./info.chart.js";
 import type { Info } from "./info.types.js";
 
+// Nhận yêu cầu REST tạo mẫu, gọi service lưu và trả HTTP 201.
 export const SaveInfo = CatchAsync(async (req: Request, res: Response) => {
   const data = req.body as Info;
   const saved = await SaveInfoService(data);
@@ -15,6 +16,7 @@ export const SaveInfo = CatchAsync(async (req: Request, res: Response) => {
   });
 });
 
+// Đọc tham số limit, mặc định lấy 20 bản ghi mới nhất.
 export const GetLatestInfo = CatchAsync(async (req: Request, res: Response) => {
   const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
   const data = await GetLatestInfoService(limit);
@@ -25,6 +27,7 @@ export const GetLatestInfo = CatchAsync(async (req: Request, res: Response) => {
   });
 });
 
+// Kiểm tra khoảng thời gian, lấy dữ liệu tổng hợp và trả cho biểu đồ.
 export const GetChartHistory = CatchAsync(async (req: Request, res: Response) => {
   const data = await GetChartHistoryService(ParseChartQuery(req.query));
   return SendResponse(res, {

@@ -2,23 +2,29 @@ import React, { useState } from "react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../store/auth.store";
 
+// Kiểm tra định dạng email tại trình duyệt trước khi gọi API.
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+// Dùng chung một biểu mẫu cho đăng nhập và đăng ký.
 const Login: React.FC = () => {
   const { login, register } = useAuthStore();
 
+  // Lưu chế độ biểu mẫu, nội dung nhập và trạng thái hiện mật khẩu.
   const [isRegister, setIsRegister] = useState(false);
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
+  // Xử lý submit bằng React để kiểm tra dữ liệu và chuyển cho store.
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
 
+    // Cắt khoảng trắng ngoài tên và email, giữ nguyên mật khẩu.
     const trimmedUsername = username.trim();
     const trimmedEmail = email.trim();
 
+    // Khi đăng ký, kiểm tra độ dài tên người dùng.
     if (isRegister) {
       if (trimmedUsername.length < 3 || trimmedUsername.length > 30) {
         toast.error("Tên người dùng phải từ 3 đến 30 ký tự");
@@ -26,16 +32,19 @@ const Login: React.FC = () => {
       }
     }
 
+    // Kiểm tra định dạng và giới hạn độ dài email.
     if (!trimmedEmail || trimmedEmail.length > 100 || !EMAIL_REGEX.test(trimmedEmail)) {
       toast.error("Email không đúng định dạng");
       return;
     }
 
+    // Kiểm tra độ dài mật khẩu trước khi gửi.
     if (password.length < 6 || password.length > 50) {
       toast.error("Mật khẩu phải từ 6 đến 50 ký tự");
       return;
     }
 
+    // Đăng ký gửi thêm tên người dùng. Đăng nhập chỉ gửi email và mật khẩu.
     if (isRegister) {
       await register({ username: trimmedUsername, email: trimmedEmail, password });
     } else {
@@ -55,6 +64,7 @@ const Login: React.FC = () => {
           <div className="h-[2.5px] w-14 mx-auto mt-3 rounded-full bg-linear-to-r from-[#C85F45] to-[#E69079]" />
         </div>
 
+        {/* Biểu mẫu dùng kiểm tra của handleSubmit và chỉ mở trường tên khi đăng ký. */}
         <form onSubmit={handleSubmit} noValidate className="relative flex flex-col gap-5">
           {isRegister && (
             <div className="flex flex-col gap-1.5">
@@ -120,6 +130,7 @@ const Login: React.FC = () => {
             />
           </div>
 
+          {/* Checkbox đổi kiểu hiển thị mật khẩu, giữ nguyên giá trị đã nhập. */}
           <label className="inline-flex items-center gap-2 text-sm font-medium text-neutral-700 cursor-pointer select-none w-fit -mt-1">
             <input
               type="checkbox"
@@ -138,6 +149,7 @@ const Login: React.FC = () => {
           </button>
         </form>
 
+        {/* Nút đổi giữa biểu mẫu đăng ký và đăng nhập. */}
         <div className="relative mt-7 pt-5 border-t border-neutral-200/80 text-center text-sm text-neutral-600">
           {isRegister ? "Đã có tài khoản? " : "Chưa có tài khoản? "}
           <button

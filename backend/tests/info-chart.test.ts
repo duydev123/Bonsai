@@ -9,6 +9,7 @@ import { CHART_RANGES, ParseChartQuery } from "../src/modules/infos/info.chart.j
 import { GetChartHistoryService } from "../src/modules/infos/info.service.js";
 import { GlobalErrorHandler } from "../src/utils/ErrorHandler.js";
 
+// Giả lập trạng thái kết nối MongoDB và trả thuộc tính về như cũ khi kiểm thử kết thúc.
 const MockDatabaseState = (t: TestContext, value: number) => {
   const state = { value };
   const original = Object.getOwnPropertyDescriptor(infoModel.db, "readyState");
@@ -23,6 +24,7 @@ const MockDatabaseState = (t: TestContext, value: number) => {
   return state;
 };
 
+// Kiểm tra bộ khoảng thời gian và độ rộng nhóm theo kỳ vọng của bộ test này.
 test("chart ranges keep value labels readable while each persisted sample can refresh the open bucket", () => {
   assert.deepEqual(CHART_RANGES, {
     "1h": { durationMs: 3_600_000, bucketMs: 300_000 },
@@ -31,6 +33,7 @@ test("chart ranges keep value labels readable while each persisted sample can re
   });
 });
 
+// Kiểm tra phân tích query. Kỳ vọng 24h/deviceId thuộc giao ước API trước đây.
 test("chart query uses defaults and rejects malformed or repeated parameters", () => {
   assert.deepEqual(ParseChartQuery({}, "garden-test"), { range: "24h", deviceId: "garden-test" });
   assert.deepEqual(ParseChartQuery({ range: "1h", deviceId: " garden-02 " }), {
@@ -47,6 +50,7 @@ test("chart query uses defaults and rejects malformed or repeated parameters", (
   }
 });
 
+// Giả lập kết quả aggregate để kiểm tra cửa sổ, điểm và tổng số mẫu.
 test("chart service returns bounded windows, persisted points and sample counts", async (t) => {
   MockDatabaseState(t, 1);
   const firstAt = new Date("2026-12-01T11:01:15.000Z");
@@ -82,6 +86,7 @@ test("chart service returns bounded windows, persisted points and sample counts"
   assert.equal(aggregate.mock.callCount(), 3);
 });
 
+// Kiểm tra phản hồi hợp lệ khi lịch sử không có bản ghi.
 test("chart service returns an empty history when MongoDB has no matching samples", async (t) => {
   MockDatabaseState(t, 1);
   t.mock.method(infoModel, "aggregate", async () => []);
@@ -91,6 +96,7 @@ test("chart service returns an empty history when MongoDB has no matching sample
   assert.equal(result.lastRecordedAt, null);
 });
 
+// Kiểm tra service trả 503 trước khi aggregate nếu chưa kết nối MongoDB.
 test("disconnected database fails immediately without buffering an aggregation", async (t) => {
   MockDatabaseState(t, 0);
   const aggregate = t.mock.method(infoModel, "aggregate", () => {
@@ -102,6 +108,7 @@ test("disconnected database fails immediately without buffering an aggregation",
   assert.equal(aggregate.mock.callCount(), 0);
 });
 
+// Tạo server nội bộ để kiểm tra Bearer token, query và phản hồi khi MongoDB chưa kết nối.
 test("HTTP chart endpoint enforces auth, query validation and database availability", async (t) => {
   const originalSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = "chart-test-secret-only";

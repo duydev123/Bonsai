@@ -16,6 +16,7 @@ import {
   WifiOff,
 } from "lucide-react";
 
+// Trang giám sát và tưới cây, lấy số đo hiện tại cùng các thao tác từ store.
 const Home: React.FC = () => {
   const {
     temperature,
@@ -33,23 +34,29 @@ const Home: React.FC = () => {
     changeMode,
   } = useGardenStore();
 
+  // Cập nhật đồng hồ mỗi giây để tính tuổi số đo ngay cả khi thiếu mẫu mới.
   const [clientNow, setClientNow] = useState(() => Date.now());
 
   useEffect(() => {
+    // Khởi tạo Socket.IO và đồng bộ snapshot HTTP khi trang được mở.
     const cleanup = init();
     const timer = setInterval(() => setClientNow(Date.now()), 1000);
 
+    // Dọn bộ lắng nghe và đồng hồ khi rời trang.
     return () => {
       cleanup();
       clearInterval(timer);
     };
   }, [init]);
 
+  // Ước lượng giờ server từ giờ trình duyệt cộng độ lệch đã tính trong store.
   const serverNow = clientNow + serverOffsetMs;
   const currentTime = formatTime(serverNow);
+  // Dựa vào timestamp của từng cảm biến để phát hiện dữ liệu cũ hơn 15 giây.
   const sampleTimes = [temperatureUpdatedAt, humidityUpdatedAt].filter((value): value is string => value !== null);
   const stale = sampleTimes.some((value) => serverNow - Date.parse(value) > SENSOR_STALE_MS);
   const isChipHealthy = sampleTimes.length > 0 && deviceStatus !== "offline" && !stale;
+  // Chọn thông báo tùy theo có mẫu, trạng thái MQTT của chip và tuổi mẫu.
   const statusMessage = sampleTimes.length === 0
     ? "Đang chờ dữ liệu cảm biến"
     : deviceStatus === "offline"
@@ -58,6 +65,7 @@ const Home: React.FC = () => {
         ? "Chưa nhận số đo mới (quá 15 giây)"
         : "Chip hoạt động · cập nhật mỗi 5 giây";
 
+  // Giới hạn chiều cao thanh đo ở khoảng 0–100%.
   const clampedHumidity =
     humidity !== null ? Math.max(0, Math.min(100, humidity)) : 0;
 
@@ -79,6 +87,7 @@ const Home: React.FC = () => {
               </span>
             </div>
 
+            {/* Hiển thị riêng trạng thái chip ESP32 và kết nối Socket.IO giữa web với backend. */}
             <div className="rounded-2xl bg-[#F5F1EE] border border-neutral-300/70 inset-well px-4 py-3 flex flex-col gap-2 text-sm">
               <div
                 data-testid="telemetry-status"
@@ -101,6 +110,7 @@ const Home: React.FC = () => {
                 <span>{statusMessage}</span>
               </div>
 
+              {/* Chỉ báo kết nối Socket.IO của trình duyệt. */}
               <div
                 className={`inline-flex items-center gap-2.5 font-semibold ${
                   isConnected ? "text-emerald-900" : "text-neutral-700"
@@ -141,6 +151,7 @@ const Home: React.FC = () => {
               </div>
 
               <div className="relative my-4">
+                {/* Hiển thị nhiệt độ từ store và chờ mẫu đầu tiên khi giá trị còn null. */}
                 {temperature !== null ? (
                   <div className="flex items-baseline gap-1 text-neutral-950 tabular-nums">
                     <span data-testid="temperature-value" className="text-4xl xl:text-5xl font-bold tracking-tight">
@@ -159,6 +170,7 @@ const Home: React.FC = () => {
 
               <div className="relative flex flex-col gap-2.5">
                 <div className="h-[2.5px] w-full rounded-full bg-linear-to-r from-amber-600 via-amber-400/80 to-neutral-200" />
+                {/* Hiển thị giờ nhận mẫu nhiệt độ theo giờ Việt Nam. */}
                 <div className="flex flex-wrap items-start justify-between gap-1 text-[13px] font-medium text-neutral-700">
                   <span className="font-semibold text-neutral-800">Cập nhật</span>
                   <span data-testid="temperature-updated-at" className="text-right tabular-nums text-neutral-600">
@@ -184,6 +196,7 @@ const Home: React.FC = () => {
                   </div>
 
                   <div className="my-4">
+                    {/* Vấn đáp — Hiển thị độ ẩm đất nhận từ store. Điều kiện khác null cho phép hiển thị 0%. */}
                     {humidity !== null ? (
                       <div className="flex items-baseline gap-1 text-neutral-950 tabular-nums">
                         <span data-testid="humidity-value" className="text-4xl xl:text-5xl font-bold tracking-tight">
@@ -219,6 +232,7 @@ const Home: React.FC = () => {
 
               <div className="relative flex flex-col gap-2.5">
                 <div className="h-[2.5px] w-full rounded-full bg-linear-to-r from-sky-600 via-sky-400/80 to-neutral-200" />
+                {/* Hiển thị giờ nhận mẫu độ ẩm đất theo giờ Việt Nam. */}
                 <div className="flex flex-wrap items-start justify-between gap-1 text-[13px] font-medium text-neutral-700">
                   <span className="font-semibold text-neutral-800">Cập nhật</span>
                   <span data-testid="humidity-updated-at" className="text-right tabular-nums text-neutral-600">
@@ -276,6 +290,7 @@ const Home: React.FC = () => {
               </span>
             </div>
 
+            {/* Chuyển chế độ bằng changeMode và khóa nút của chế độ đang chọn. */}
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium text-neutral-500">
                 Chế độ hoạt động
@@ -308,6 +323,7 @@ const Home: React.FC = () => {
               </div>
             </div>
 
+            {/* Vấn đáp — Nút Bật/Tắt gọi turnOn hoặc turnOff trong store để gửi lệnh. */}
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
@@ -346,6 +362,7 @@ const Home: React.FC = () => {
           </div>
         </section>
 
+        {/* Biểu đồ tải lịch sử đã lưu độc lập với các thẻ số đo trực tiếp. */}
         <section className="lg:col-span-7 flex flex-col min-w-0">
           <SensorHistoryChart />
         </section>

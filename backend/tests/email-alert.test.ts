@@ -8,6 +8,7 @@ import { GetAlertEmailSender } from "../src/modules/alerts/email-transport.js";
 import { NormalizeTelemetry, ParseTelemetryPayload, TelemetryReceiver } from "../src/modules/infos/telemetry.js";
 import { UserModel } from "../src/modules/users/user.model.js";
 
+// Dùng mốc giờ cố định, địa chỉ thử và số đo giả để kiểm tra cảnh báo.
 const deviceId = "garden-01";
 const start = Date.parse("2026-12-04T01:00:00Z");
 const brevoEnv = { BREVO_API_KEY: "test-key", BREVO_SENDER_EMAIL: "garden@example.test" };
@@ -16,6 +17,7 @@ const sample = (elapsedSeconds: number) => NormalizeTelemetry({
   temperatureC: 27.5, humidityPercent: 20,
 }, new Date(start + elapsedSeconds * 1_000))!;
 
+// Đưa mẫu CSV qua bộ tiếp nhận để kiểm tra mốc 5 phút đất khô liên tục.
 test("CN06 uses live CSV soil readings and requires five continuous dry minutes", async () => {
   const monitor = new GardenAlertMonitor(deviceId, start);
   let receivedAt = start;
@@ -43,6 +45,7 @@ test("CN06 uses live CSV soil readings and requires five continuous dry minutes"
   assert.equal(monitor.getAlert(receivedAt), null);
 });
 
+// Kiểm tra chuỗi khô bị đặt lại khi có khoảng trống mẫu hoặc ngắt theo dõi.
 test("sensor gaps and device reconnects interrupt a dry period", () => {
   const monitor = new GardenAlertMonitor(deviceId, start);
   for (let second = 0; second <= 295; second += 5) monitor.recordSample(sample(second));
@@ -55,6 +58,7 @@ test("sensor gaps and device reconnects interrupt a dry period", () => {
   assert.equal(monitor.getAlert(start + 615_000), null);
 });
 
+// Kiểm tra mốc mất tín hiệu và cách xóa cảnh báo khi có tín hiệu mới.
 test("signal loss requires more than 60 seconds and clears on a new signal", () => {
   const monitor = new GardenAlertMonitor(deviceId, start);
   assert.equal(monitor.getAlert(start + 60_000), null);
@@ -68,6 +72,7 @@ test("signal loss requires more than 60 seconds and clears on a new signal", () 
   assert.deepEqual(alert?.sample, sample(65));
 });
 
+// Giả lập HTTP Brevo để kiểm tra người nhận, nội dung và giờ Việt Nam.
 test("Brevo receives a private email with the actual reading and Vietnam time", async (t) => {
   const monitor = new GardenAlertMonitor(deviceId, start);
   for (let second = 0; second <= 300; second += 5) monitor.recordSample(sample(second));
@@ -89,6 +94,7 @@ test("Brevo receives a private email with the actual reading and Vietnam time", 
   assert.match(body.textContent, /08:05:00|8:05:00/);
 });
 
+// Giả lập Gmail SMTP để kiểm tra địa chỉ gửi và thứ tự ưu tiên nhà cung cấp.
 test("Gmail uses the authenticated address and takes priority over configured Brevo", async (t) => {
   const emails: SendMailOptions[] = [];
   const createTransport = t.mock.method(nodemailer, "createTransport", (_options: unknown) => ({
@@ -113,6 +119,7 @@ test("Gmail uses the authenticated address and takes priority over configured Br
   }]);
 });
 
+// Giả lập đồng hồ, MongoDB và Gmail để kiểm tra thử lại riêng từng người nhận.
 test("a temporary Gmail rejection retries while an accepted recipient stays on cooldown", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: start });
   const alert = new GardenAlertMonitor(deviceId, start - 61_000).getAlert()!;

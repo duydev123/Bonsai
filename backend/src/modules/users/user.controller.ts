@@ -9,6 +9,7 @@ import { SendResponse } from "../../utils/SendResponse.js";
 import { AppError } from "../../utils/ErrorHandler.js";
 import type { UserLogin, UserRegister } from "./types.js";
 
+// Nhận dữ liệu đăng ký, chuyển service xử lý và trả HTTP 201.
 export const Register = CatchAsync(async (req: Request, res: Response) => {
   const data = req.body as UserRegister;
   const result = await RegisterService(data);
@@ -19,6 +20,7 @@ export const Register = CatchAsync(async (req: Request, res: Response) => {
   });
 });
 
+// Nhận thông tin đăng nhập, chuyển service xử lý và trả token cùng tài khoản.
 export const Login = CatchAsync(async (req: Request, res: Response) => {
   const data = req.body as UserLogin;
   const result = await LoginService(data);
@@ -29,6 +31,7 @@ export const Login = CatchAsync(async (req: Request, res: Response) => {
   });
 });
 
+// Dùng ID do middleware xác thực gắn vào request để lấy tài khoản hiện tại.
 export const Auth = CatchAsync(async (req: Request, res: Response) => {
   const userId = req.user?._id;
   if (!userId) {

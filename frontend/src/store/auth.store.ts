@@ -10,6 +10,7 @@ import {
 } from "../services/auth.service";
 import type { AuthUser, LoginPayload, RegisterPayload } from "../types/auth";
 
+// Dữ liệu phiên và các thao tác xác thực trong Zustand.
 interface AuthState {
   user: AuthUser | null;
   token: string | null;
@@ -20,6 +21,7 @@ interface AuthState {
   logout: () => void;
 }
 
+// Ưu tiên thông báo lỗi từ backend, sau đó dùng lỗi cục bộ hoặc thông báo mặc định.
 const getErrorMsg = (err: unknown, fallback: string) => {
   if (axios.isAxiosError(err)) {
     return err.response?.data?.msg || err.message || fallback;
@@ -30,10 +32,12 @@ const getErrorMsg = (err: unknown, fallback: string) => {
   return fallback;
 };
 
+// Nạp JWT từ localStorage khi tạo store.
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   token: getStoredToken(),
 
+  // Đăng nhập, lưu JWT và tài khoản, rồi thông báo kết quả cho trang.
   login: async (payload) => {
     try {
       const { user, token } = await loginApi(payload);
@@ -47,6 +51,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
+  // Đăng ký và tạo phiên ngay từ phản hồi của API.
   register: async (payload) => {
     try {
       const { user, token } = await registerApi(payload);
@@ -60,6 +65,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
+  // Kiểm tra token đã lưu bằng API xác thực khi ứng dụng khởi tạo.
   checkAuth: async () => {
     const currentToken = getStoredToken();
     if (!currentToken) {
@@ -71,6 +77,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const user = await checkAuthApi();
       set({ user, token: currentToken });
     } catch {
+      // Chỉ xóa phiên lỗi nếu localStorage vẫn đang giữ token đã được kiểm tra.
       if (localStorage.getItem(TOKEN_KEY) === currentToken) {
         localStorage.removeItem(TOKEN_KEY);
         set({ user: null, token: null });
@@ -78,6 +85,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
+  // Xóa JWT và dữ liệu tài khoản khi người dùng đăng xuất.
   logout: () => {
     localStorage.removeItem(TOKEN_KEY);
     set({ user: null, token: null });

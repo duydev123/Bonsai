@@ -13,6 +13,7 @@ import { AlertCircle, BarChart3, RefreshCw } from "lucide-react";
 import useSensorHistory from "../hooks/useSensorHistory";
 import type { SensorHistory, TimeRange } from "../types/garden";
 
+// Đăng ký thành phần Chart.js cần cho biểu đồ đường, trục, chú giải và tooltip.
 Chart.register(
   LineController,
   LineElement,
@@ -22,8 +23,10 @@ Chart.register(
   Legend,
 );
 
+// Giao diện hiện chọn cố định cửa sổ 30 phút.
 const CHART_RANGE: TimeRange = "30m";
 const RANGE_LABEL = "30 phút";
+// Định dạng số và thời gian trên biểu đồ theo tiếng Việt và giờ Việt Nam.
 const vietnamTimeZone = "Asia/Ho_Chi_Minh";
 const temperatureFormat = new Intl.NumberFormat("vi-VN", {
   minimumFractionDigits: 1,
@@ -54,12 +57,14 @@ function formatDateTime(timestamp: string | number) {
   return dateTimeFormat.format(new Date(timestamp));
 }
 
+// Đổi độ rộng nhóm do API trả về thành mô tả cách lấy trung bình.
 function aggregationLabel(bucketMs: number) {
   if (bucketMs === 60_000) return "Trung bình mỗi phút";
   if (bucketMs === 300_000) return "Trung bình mỗi 5 phút";
   return "Giá trị trung bình theo khoảng thời gian";
 }
 
+// Thiết lập bố cục biểu đồ, tooltip và các trục theo lịch sử hiện tại.
 function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
   return {
     responsive: true,
@@ -101,6 +106,7 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
         titleFont: { size: 13, weight: "bold" },
         bodyFont: { size: 13, weight: 500 },
         footerFont: { size: 12, weight: "normal" },
+        // Tooltip đọc giờ của điểm, đơn vị của đường đo và số mẫu đã gộp.
         callbacks: {
           title: (items) => {
             const timestamp = items[0]?.parsed.x;
@@ -123,6 +129,7 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
       },
     },
     scales: {
+      // Trục X dùng timestamp dạng số và hiển thị nhãn giờ Việt Nam.
       x: {
         type: "linear",
         min: history ? Date.parse(history.from) : undefined,
@@ -144,6 +151,7 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
           callback: (value) => tickFormat.format(new Date(Number(value))),
         },
       },
+      // Trục trái cho nhiệt độ theo °C.
       temperature: {
         type: "linear",
         position: "left",
@@ -154,6 +162,7 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
         border: { display: false },
         ticks: { color: "#9a3412", stepSize: 10, font: { size: 12, weight: 500 } },
       },
+      // Trục phải cho độ ẩm đất. Nhãn chỉ hiển thị đến 100%.
       moisture: {
         type: "linear",
         position: "right",
@@ -173,16 +182,20 @@ function chartOptions(history: SensorHistory | null): ChartOptions<"line"> {
   };
 }
 
+// Vẽ lịch sử đo từ API và hiển thị trạng thái tải, lỗi hoặc dữ liệu trống.
 export default function SensorHistoryChart() {
+  // Lấy dữ liệu đã lưu và thao tác tải lại qua hook useSensorHistory.
   const { history, loading, error, refresh } = useSensorHistory(CHART_RANGE);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const chartRef = useRef<Chart<"line", ScatterDataPoint[]> | null>(null);
   const headingId = useId();
   const summaryId = useId();
+  // Chỉ dùng lịch sử khớp cửa sổ đang hiển thị.
   const currentHistory = history?.range === CHART_RANGE ? history : null;
   const points = currentHistory?.points;
   const hasPoints = Boolean(points?.length);
 
+  // Tạo Chart.js một lần trên canvas và hủy đối tượng khi rời trang.
   useEffect(() => {
     if (!canvasRef.current) return;
     const chart = new Chart<"line", ScatterDataPoint[]>(canvasRef.current, {
@@ -197,6 +210,7 @@ export default function SensorHistoryChart() {
     };
   }, []);
 
+  // Cập nhật các chuỗi và trục khi dữ liệu lịch sử thay đổi.
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
@@ -219,6 +233,7 @@ export default function SensorHistoryChart() {
         pointBorderWidth: 1.5,
         tension: 0.25,
         spanGaps: true,
+        // Dùng thời điểm đầu nhóm làm x và nhiệt độ trung bình làm y.
         data: historyPoints.map((point) => ({
           x: Date.parse(point.timestamp),
           y: point.temperature,
@@ -241,12 +256,14 @@ export default function SensorHistoryChart() {
         pointBorderWidth: 1.5,
         tension: 0.25,
         spanGaps: true,
+        // Vấn đáp — Dùng độ ẩm đất trung bình point.moisture để vẽ đường biểu đồ.
         data: historyPoints.map((point) => ({
           x: Date.parse(point.timestamp),
           y: point.moisture,
         })),
       },
     ];
+    // Áp dụng khoảng thời gian mới và vẽ lại ngay, không chạy hiệu ứng động.
     chart.options = chartOptions(currentHistory);
     chart.update("none");
     chart.resize();
@@ -268,6 +285,7 @@ export default function SensorHistoryChart() {
             </h2>
           </div>
         </div>
+        {/* Hiển thị cửa sổ thời gian và nút tải lại dữ liệu. */}
         <div className="flex items-center gap-2">
           <span className="px-3.5 py-2 rounded-xl bg-neutral-100/90 border border-neutral-200/70 inset-well text-sm font-medium text-neutral-700">
             {RANGE_LABEL} gần nhất
@@ -285,6 +303,7 @@ export default function SensorHistoryChart() {
         </div>
       </div>
 
+      {/* Nếu đang có điểm, giữ biểu đồ cũ và hiện nút thử lại khi cập nhật lỗi. */}
       {error && hasPoints && (
         <div
           role="alert"
@@ -302,6 +321,7 @@ export default function SensorHistoryChart() {
         </div>
       )}
 
+      {/* Canvas vẽ biểu đồ. Khi chưa có điểm, hiển thị một trong ba trạng thái tải, lỗi và trống. */}
       <div className="relative flex-1 min-h-75 min-w-0 max-w-full rounded-2xl bg-[#FCF9F7] border border-neutral-200/70 inset-well" aria-busy={loading}>
         <div className="absolute inset-3">
           <canvas
@@ -357,6 +377,7 @@ export default function SensorHistoryChart() {
         )}
       </div>
 
+      {/* Tóm tắt độ rộng nhóm, tổng số mẫu và thời điểm mẫu gần nhất. */}
       <div className="mt-4 pt-4 border-t border-neutral-100 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 text-sm text-neutral-500">
         <p>
           {currentHistory
@@ -370,6 +391,7 @@ export default function SensorHistoryChart() {
         </p>
       </div>
 
+      {/* Bảng số liệu dành cho trình đọc màn hình, liên kết từ canvas qua aria-describedby. */}
       <div className="sr-only" id={summaryId}>
         {hasPoints && currentHistory ? (
           <table>

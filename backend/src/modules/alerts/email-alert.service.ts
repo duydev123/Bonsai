@@ -4,16 +4,20 @@ import { UserModel } from "../users/user.model.js";
 import { GetAlertEmailSender, type AlertEmail, type DeliveryResult, type EmailSender } from "./email-transport.js";
 import { DRY_SOIL_THRESHOLD, GardenAlertMonitor, type GardenAlert } from "./garden-alert.js";
 
+// Giãn cách gửi 30 phút cho cùng người nhận, thiết bị và loại cảnh báo. Lỗi tạm thời có thể thử lại sau một phút.
 const COOLDOWN_MS = 30 * 60_000;
 const RETRY_INTERVAL_MS = 60_000;
 
+// Lưu thời điểm thử gửi tiếp theo trong MongoDB, dùng tính duy nhất của _id để giữ lượt gửi.
 const deliverySchema = new mongoose.Schema({
   _id: { type: String, required: true },
   nextAttemptAt: { type: Date, required: true },
 }, { bufferCommands: false });
+// Chỉ mục TTL cho phép MongoDB dọn các lượt gửi đã hết thời hạn.
 deliverySchema.index({ nextAttemptAt: 1 }, { expireAfterSeconds: 0 });
 const DeliveryModel = mongoose.model("email_alert_delivery", deliverySchema);
 
+// Định dạng giờ Việt Nam và trình bày số đo với một chữ số thập phân.
 const dateTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
   dateStyle: "short",
@@ -24,6 +28,7 @@ const reading = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 1,
 });
 
+// Soạn tiêu đề và nội dung dựa trên loại cảnh báo do bộ theo dõi phát hiện.
 export const BuildAlertEmail = (alert: GardenAlert): Omit<AlertEmail, "to"> => {
   const drySoil = alert.kind === "dry-soil";
   const subject = drySoil ? "[Smart Garden] Cảnh báo đất khô" : "[Smart Garden] Thiết bị mất tín hiệu";
@@ -36,6 +41,7 @@ export const BuildAlertEmail = (alert: GardenAlert): Omit<AlertEmail, "to"> => {
     `Thời điểm phát hiện: ${dateTime.format(alert.detectedAt)} (giờ Việt Nam)`,
   ];
 
+  // Thêm nhiệt độ, độ ẩm đất và giờ đo nếu phiên theo dõi có mẫu hợp lệ.
   if (alert.sample) {
     lines.push(
       "",
@@ -50,6 +56,7 @@ export const BuildAlertEmail = (alert: GardenAlert): Omit<AlertEmail, "to"> => {
   return { subject, text: lines.join("\n") };
 };
 
+// Giữ lượt gửi bằng một lần upsert khi chưa có lượt hoặc lượt trước đã hết hạn.
 const reserveDelivery = async (id: string, now: number): Promise<Date | null> => {
   const nextAttemptAt = new Date(now + COOLDOWN_MS);
   try {
@@ -66,20 +73,25 @@ const reserveDelivery = async (id: string, now: number): Promise<Date | null> =>
   }
 };
 
+// Gửi cùng nội dung đến từng địa chỉ đã đăng ký.
 export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert): Promise<void> => {
   let accepted = 0;
   const message = BuildAlertEmail(alert);
+  // Chỉ lấy trường email và duyệt con trỏ MongoDB từng tài khoản.
   const users = UserModel.find({ email: { $type: "string", $ne: "" } })
     .select({ email: 1, _id: 0 }).lean().maxTimeMS(5_000).cursor();
   for await (const user of users) {
+    // Chuẩn hóa email và tạo khóa theo thiết bị, loại cảnh báo và người nhận.
     const email = user.email.trim().toLowerCase();
     if (!email) continue;
     const id = JSON.stringify([alert.deviceId, alert.kind, email]);
+    // Bỏ qua người nhận đang trong thời gian giãn cách.
     const reservedUntil = await reserveDelivery(id, Date.now());
     if (!reservedUntil) continue;
 
     let result: DeliveryResult;
     try {
+      // Gọi nhà cung cấp với một địa chỉ nhận cho mỗi yêu cầu.
       result = await sender.send({ to: email, ...message });
     } catch {
       // A provider may accept a message before a connection failure reaches the backend.
@@ -87,12 +99,14 @@ export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert):
       continue;
     }
 
+    // Nhà cung cấp đã nhận thì giữ thời hạn giãn cách hiện có.
     if (result.status === "accepted") {
       accepted += 1;
       continue;
     }
 
     logger.warn("EMAIL", `${sender.name} từ chối yêu cầu gửi (${result.reason}).`);
+    // Lỗi tạm thời rút thời hạn còn một phút nếu lượt gửi vẫn thuộc tiến trình này.
     if (result.status === "retry") {
       await DeliveryModel.updateOne(
         { _id: id, nextAttemptAt: reservedUntil },
@@ -104,6 +118,7 @@ export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert):
   if (accepted > 0) logger.info("EMAIL", `${sender.name} đã nhận ${accepted} yêu cầu gửi cảnh báo (${alert.kind}).`);
 };
 
+// Khởi tạo cảnh báo khi có cấu hình Gmail hoặc Brevo hợp lệ.
 export const StartGardenEmailAlerts = (deviceId: string): GardenAlertMonitor | null => {
   const sender = GetAlertEmailSender();
   if (!sender) return null;
@@ -113,20 +128,24 @@ export const StartGardenEmailAlerts = (deviceId: string): GardenAlertMonitor | n
   const nextCheck = { "dry-soil": 0, "signal-lost": 0 };
   let sending = false;
 
+  // Kiểm tra mỗi giây khi MongoDB sẵn sàng và chưa có đợt gửi đang chạy.
   setInterval(() => {
     if (sending || UserModel.db.readyState !== 1) return;
     const now = Date.now();
+    // Lấy cảnh báo hiện tại và tôn trọng thời gian chờ riêng của từng loại.
     const alert = monitor.getAlert(now);
     if (!alert || now < nextCheck[alert.kind]) return;
 
     sending = true;
     void SendAlertToUsers(sender, alert)
       .catch(() => logger.error("EMAIL", "Không truy cập được danh sách người nhận hoặc trạng thái gửi trong MongoDB."))
+      // Sau mỗi đợt, đặt thời điểm kiểm tra lại và cho phép đợt tiếp theo.
       .finally(() => {
         nextCheck[alert.kind] = Date.now() + RETRY_INTERVAL_MS;
         sending = false;
       });
   }, 1_000).unref();
 
+  // Trả bộ theo dõi cho server để nhận tín hiệu MQTT và số đo trực tiếp.
   return monitor;
 };

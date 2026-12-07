@@ -8,6 +8,7 @@ const now = new Date("2026-12-01T10:15:30.123Z");
 const payload = { temperatureC: 27.46, humidityPercent: 68.25 };
 const sample = NormalizeTelemetry(payload, now)!;
 
+// Giả lập kết nối MongoDB để kiểm tra riêng service lưu và đọc mẫu.
 const MockDatabaseState = (t: TestContext, value: number) => {
   const original = Object.getOwnPropertyDescriptor(infoModel.db, "readyState");
   Object.defineProperty(infoModel.db, "readyState", { configurable: true, get: () => value });
@@ -17,6 +18,7 @@ const MockDatabaseState = (t: TestContext, value: number) => {
   });
 };
 
+// Kiểm tra độ chính xác của số và timestamp chung giữa mẫu trực tiếp với bản ghi.
 test("telemetry keeps full numeric precision and uses one server receive time", () => {
   assert.deepEqual(NormalizeTelemetry({ ...payload, updatedAt: "1999-01-01T00:00:00Z" }, now), {
     ...payload,
@@ -33,6 +35,7 @@ test("telemetry keeps full numeric precision and uses one server receive time", 
   assert.equal(stored.moisture, payload.humidityPercent);
 });
 
+// Kiểm tra CSV và JSON chuẩn hóa về cùng số đo đất, kể cả 0%.
 test("CSV and JSON telemetry normalize the same soil reading", () => {
   const csv = ParseTelemetryPayload("27.46, 0");
   const json = ParseTelemetryPayload('{"deviceId":"garden-01","temperatureC":27.46,"humidityPercent":80,"soilMoisturePercent":0}');
@@ -43,6 +46,7 @@ test("CSV and JSON telemetry normalize the same soil reading", () => {
   assert.equal(NormalizeTelemetry({ ...payload, soilMoisturePercent: null }, now), null);
 });
 
+// Kiểm tra loại số lỗi, độ ẩm ngoài giới hạn và timestamp không hợp lệ.
 test("telemetry rejects malformed numbers and out-of-range humidity", () => {
   for (const invalid of [NaN, Infinity, -Infinity, "Infinity", "NaN", "27.4abc", "", " ", "0x20", null, true, [], {}]) {
     assert.equal(NormalizeTelemetry({ ...payload, temperatureC: invalid }, now), null);
@@ -54,6 +58,7 @@ test("telemetry rejects malformed numbers and out-of-range humidity", () => {
   assert.equal(NormalizeTelemetry(payload, new Date("invalid")), null);
 });
 
+// Kiểm tra phát telemetry trước khi lưu và history_updated sau khi lưu.
 test("live telemetry is emitted before persistence; charts invalidate only after a successful save", async () => {
   let finishSave!: () => void;
   const persisted = new Promise<void>((resolve) => { finishSave = resolve; });
@@ -78,6 +83,7 @@ test("live telemetry is emitted before persistence; charts invalidate only after
   assert.deepEqual(receiver.latest, sample);
 });
 
+// Giả lập lỗi lưu để kiểm tra số đo trực tiếp được giữ và sự kiện lịch sử vắng mặt.
 test("failed persistence keeps the live value without telling charts that it was saved", async () => {
   const failed = new Error("database offline");
   const errors: unknown[] = [];
@@ -95,6 +101,7 @@ test("failed persistence keeps the live value without telling charts that it was
   assert.deepEqual(history, []);
 });
 
+// Giả lập hai lần lưu hoàn tất lệch thứ tự để kiểm tra mẫu mới nhất trong bộ nhớ.
 test("a slow earlier save does not block or roll back a newer live reading", async () => {
   const finish: (() => void)[] = [];
   const samples: TelemetryData[] = [];
@@ -121,6 +128,7 @@ test("a slow earlier save does not block or roll back a newer live reading", asy
   assert.deepEqual(history, [new Date(receivedMs).toISOString(), now.toISOString()]);
 });
 
+// Kiểm tra mẫu phục hồi giữ thời điểm gốc và chỉ thay mẫu trong bộ nhớ khi đủ mới.
 test("recovery restores persisted values without replacing newer live readings", async () => {
   const restoredAt = new Date(now.getTime() - 30_000);
   const restored = NormalizeTelemetry({ ...payload, temperatureC: 22 }, restoredAt)!;
@@ -140,6 +148,7 @@ test("recovery restores persisted values without replacing newer live readings",
   assert.equal(liveEvents.length, 2);
 });
 
+// Kiểm tra service ghi chính xác mẫu và timestamp đã phát trực tiếp.
 test("persistence receives exactly the same timestamp as the live sample", async (t) => {
   MockDatabaseState(t, 1);
   let stored: unknown;
@@ -148,6 +157,7 @@ test("persistence receives exactly the same timestamp as the live sample", async
   assert.deepEqual(stored, TelemetryToRecord(sample));
 });
 
+// Kiểm tra pipeline lấy một bản ghi gần nhất và giữ nguyên thời điểm đã lưu.
 test("recovery reads the latest stored sample and retains its original recorded time", async (t) => {
   MockDatabaseState(t, 1);
   const aggregate = t.mock.method(infoModel, "aggregate", async () => [{
@@ -161,6 +171,7 @@ test("recovery reads the latest stored sample and retains its original recorded 
   assert.ok(pipeline.some((stage) => stage.$limit === 1));
 });
 
+// Kiểm tra hành vi lưu và đọc khi MongoDB chưa kết nối.
 test("disconnected storage is not buffered and cannot return a fabricated last reading", async (t) => {
   MockDatabaseState(t, 0);
   const create = t.mock.method(infoModel, "create", () => { throw new Error("must not save"); });
@@ -171,6 +182,7 @@ test("disconnected storage is not buffered and cannot return a fabricated last r
   assert.equal(aggregate.mock.callCount(), 0);
 });
 
+// Kiểm tra schema cũng chặn dữ liệu lỗi đi qua API ghi trực tiếp.
 test("schema validation also rejects nonfinite and out-of-range values from the existing write API", async () => {
   for (const value of [
     { temperature: Infinity, moisture: 50 },
