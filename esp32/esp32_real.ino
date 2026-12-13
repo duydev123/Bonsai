@@ -4,7 +4,7 @@
 #include <esp_timer.h>
 
 // ===== CẤU HÌNH =====
-// Wi-Fi 2.4GHz và MQTT broker (đổi WIFI_SSID và WIFI_PASS theo mạng thực tế)
+// Wi-Fi 2.4GHz và MQTT broker 
 const char* WIFI_SSID = "CirkitWifi";
 const char* WIFI_PASS = "";
 const char* MQTT_HOST = "broker.emqx.io";
