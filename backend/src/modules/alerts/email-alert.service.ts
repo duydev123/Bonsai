@@ -4,10 +4,11 @@ import { UserModel } from "../users/user.model.js";
 import { GetAlertEmailSender, type AlertEmail, type DeliveryResult, type EmailSender } from "./email-transport.js";
 import { DRY_SOIL_THRESHOLD, GardenAlertMonitor, type GardenAlert } from "./garden-alert.js";
 
-// Giãn cách gửi 30 phút cho cùng người nhận, thiết bị và loại cảnh báo. Lỗi tạm thời có thể thử lại sau một phút.
+// Thời gian giãn cách và thử lại mặc định, tính riêng cho từng người nhận, thiết bị và loại cảnh báo.
 const COOLDOWN_MS = 30 * 60_000;
 const RETRY_INTERVAL_MS = 60_000;
 const DEMO_ALERT_DURATION_MS = 10_000;
+const DEMO_SEND_INTERVAL_MS = 10_000;
 
 // Lưu thời điểm thử gửi tiếp theo trong MongoDB, dùng tính duy nhất của _id để giữ lượt gửi.
 const deliverySchema = new mongoose.Schema({
@@ -60,8 +61,8 @@ export const BuildAlertEmail = (alert: GardenAlert): Omit<AlertEmail, "to"> => {
 };
 
 // Giữ lượt gửi bằng một lần upsert khi chưa có lượt hoặc lượt trước đã hết hạn.
-const reserveDelivery = async (id: string, now: number): Promise<Date | null> => {
-  const nextAttemptAt = new Date(now + COOLDOWN_MS);
+const reserveDelivery = async (id: string, now: number, cooldownMs: number): Promise<Date | null> => {
+  const nextAttemptAt = new Date(now + cooldownMs);
   try {
     await DeliveryModel.updateOne(
       { _id: id, nextAttemptAt: { $lte: new Date(now) } },
@@ -80,6 +81,8 @@ const reserveDelivery = async (id: string, now: number): Promise<Date | null> =>
 export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert, demoMode = false): Promise<void> => {
   let accepted = 0;
   const message = BuildAlertEmail(alert);
+  const cooldownMs = demoMode ? DEMO_SEND_INTERVAL_MS : COOLDOWN_MS;
+  const retryIntervalMs = demoMode ? DEMO_SEND_INTERVAL_MS : RETRY_INTERVAL_MS;
   // Chỉ lấy trường email và duyệt con trỏ MongoDB từng tài khoản.
   const users = UserModel.find({ email: { $type: "string", $ne: "" } })
     .select({ email: 1, _id: 0 }).lean().maxTimeMS(5_000).cursor();
@@ -88,10 +91,9 @@ export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert, 
     const email = user.email.trim().toLowerCase();
     if (!email) continue;
     const recipientKey = [alert.deviceId, alert.kind, email];
-    // Mỗi đợt demo có lượt gửi riêng để có thể thử lại ngay sau khi thiết bị hồi phục.
-    const id = JSON.stringify(demoMode ? [...recipientKey, alert.since] : recipientKey);
+    const id = JSON.stringify(demoMode ? [...recipientKey, "demo"] : recipientKey);
     // Bỏ qua người nhận đang trong thời gian giãn cách.
-    const reservedUntil = await reserveDelivery(id, Date.now());
+    const reservedUntil = await reserveDelivery(id, Date.now(), cooldownMs);
     if (!reservedUntil) continue;
 
     let result: DeliveryResult;
@@ -111,11 +113,11 @@ export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert, 
     }
 
     logger.warn("EMAIL", `${sender.name} từ chối yêu cầu gửi (${result.reason}).`);
-    // Lỗi tạm thời rút thời hạn còn một phút nếu lượt gửi vẫn thuộc tiến trình này.
+    // Đặt mốc thử lại sau lỗi tạm thời nếu lượt gửi vẫn thuộc tiến trình này.
     if (result.status === "retry") {
       await DeliveryModel.updateOne(
         { _id: id, nextAttemptAt: reservedUntil },
-        { $set: { nextAttemptAt: new Date(Date.now() + RETRY_INTERVAL_MS) } },
+        { $set: { nextAttemptAt: new Date(Date.now() + retryIntervalMs) } },
       );
     }
   }
@@ -136,8 +138,11 @@ export const StartGardenEmailAlerts = (deviceId: string, env = process.env): Gar
         signalTimeoutMs: DEMO_ALERT_DURATION_MS,
       })
     : new GardenAlertMonitor(deviceId);
-  if (demoMode) logger.info("EMAIL", `Chế độ demo: ngưỡng đất khô và mất tín hiệu là ${DEMO_ALERT_DURATION_MS / 1_000} giây.`);
-  const nextCheck = new Map<GardenAlert["kind"], { since: number; at: number }>();
+  if (demoMode) {
+    logger.info("EMAIL", `Chế độ demo dùng ngưỡng cảnh báo ${DEMO_ALERT_DURATION_MS / 1_000} giây và giãn cách gửi ${DEMO_SEND_INTERVAL_MS / 1_000} giây.`);
+  }
+  const checkIntervalMs = demoMode ? DEMO_SEND_INTERVAL_MS : RETRY_INTERVAL_MS;
+  const nextCheck = { "dry-soil": 0, "signal-lost": 0 };
   let sending = false;
 
   // Kiểm tra mỗi giây khi MongoDB sẵn sàng và chưa có đợt gửi đang chạy.
@@ -145,16 +150,14 @@ export const StartGardenEmailAlerts = (deviceId: string, env = process.env): Gar
     if (sending || UserModel.db.readyState !== 1) return;
     const now = Date.now();
     const alert = monitor.getAlert(now);
-    if (!alert) return;
-    const check = nextCheck.get(alert.kind);
-    if (check && now < check.at && (!demoMode || check.since === alert.since)) return;
+    if (!alert || now < nextCheck[alert.kind]) return;
 
     sending = true;
     void SendAlertToUsers(sender, alert, demoMode)
       .catch(() => logger.error("EMAIL", "Không truy cập được danh sách người nhận hoặc trạng thái gửi trong MongoDB."))
       // Sau mỗi đợt, đặt thời điểm kiểm tra lại và cho phép đợt tiếp theo.
       .finally(() => {
-        nextCheck.set(alert.kind, { since: alert.since, at: Date.now() + RETRY_INTERVAL_MS });
+        nextCheck[alert.kind] = Date.now() + checkIntervalMs;
         sending = false;
       });
   }, 1_000).unref();

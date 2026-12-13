@@ -94,7 +94,7 @@ test("email demo uses a 10-second threshold in both alerts and email messages", 
   assert.match(BuildAlertEmail(signalAlert).text, /hơn 10 giây/);
 });
 
-test("a new demo outage sends again even while the normal cooldown is active", async (t) => {
+test("a demo outage resends and retries after 10 seconds while the normal cooldown is active", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: start });
   const connection = UserModel.db;
   const readyState = Object.getOwnPropertyDescriptor(connection, "readyState");
@@ -108,14 +108,25 @@ test("a new demo outage sends again even while the normal cooldown is active", a
   const query = { select: () => query, lean: () => query, maxTimeMS: () => query, cursor };
   t.mock.method(UserModel, "find", () => query);
 
-  const reserved = new Set([JSON.stringify([deviceId, "signal-lost", email])]);
-  t.mock.method(mongoose.model("email_alert_delivery"), "updateOne", async (filter) => {
-    if (reserved.has(filter._id)) {
+  const key = [deviceId, "signal-lost", email];
+  const previousCooldown = start + 30 * 60_000;
+  const reserved = new Map([
+    [JSON.stringify(key), previousCooldown],
+    [JSON.stringify([...key, start]), previousCooldown],
+  ]);
+  t.mock.method(mongoose.model("email_alert_delivery"), "updateOne", async (filter, update, options) => {
+    const previous = reserved.get(filter._id);
+    if (options?.upsert && previous !== undefined && previous > filter.nextAttemptAt.$lte.getTime()) {
       throw new mongoose.mongo.MongoServerError({ code: 11000, message: "duplicate" });
     }
-    reserved.add(filter._id);
+    if (!options?.upsert && previous !== filter.nextAttemptAt.getTime()) return;
+    reserved.set(filter._id, update.$set.nextAttemptAt.getTime());
   });
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
+  let attempt = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    attempt += 1;
+    return new Response(null, { status: attempt === 2 ? 503 : 201 });
+  });
   const monitor = StartGardenEmailAlerts(deviceId, { ...brevoEnv, EMAIL_ALERT_DEMO: "1" });
   assert.ok(monitor);
   const advance = async (milliseconds: number) => {
@@ -126,12 +137,15 @@ test("a new demo outage sends again even while the normal cooldown is active", a
   await advance(11_000);
   assert.equal(fetch.mock.callCount(), 1);
 
-  await advance(2_000);
+  await advance(9_000);
   assert.equal(fetch.mock.callCount(), 1);
-
-  monitor.recordOnline();
-  await advance(11_000);
+  await advance(1_000);
   assert.equal(fetch.mock.callCount(), 2);
+
+  await advance(9_000);
+  assert.equal(fetch.mock.callCount(), 2);
+  await advance(1_000);
+  assert.equal(fetch.mock.callCount(), 3);
 });
 
 // Giả lập HTTP Brevo để kiểm tra người nhận, nội dung và giờ Việt Nam.
