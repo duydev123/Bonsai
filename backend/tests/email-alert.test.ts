@@ -3,7 +3,7 @@ import test from "node:test";
 import mongoose from "mongoose";
 import nodemailer, { type SendMailOptions } from "nodemailer";
 import { GardenAlertMonitor } from "../src/modules/alerts/garden-alert.js";
-import { BuildAlertEmail, SendAlertToUsers } from "../src/modules/alerts/email-alert.service.js";
+import { BuildAlertEmail, SendAlertToUsers, StartGardenEmailAlerts } from "../src/modules/alerts/email-alert.service.js";
 import { GetAlertEmailSender } from "../src/modules/alerts/email-transport.js";
 import { NormalizeTelemetry, ParseTelemetryPayload, TelemetryReceiver } from "../src/modules/infos/telemetry.js";
 import { UserModel } from "../src/modules/users/user.model.js";
@@ -70,6 +70,68 @@ test("signal loss requires more than 60 seconds and clears on a new signal", () 
   const alert = monitor.getAlert(start + 125_001);
   assert.equal(alert?.kind, "signal-lost");
   assert.deepEqual(alert?.sample, sample(65));
+});
+
+test("email demo uses a 10-second threshold in both alerts and email messages", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: start });
+  const monitor = StartGardenEmailAlerts(deviceId, { ...brevoEnv, EMAIL_ALERT_DEMO: "1" });
+  assert.ok(monitor);
+
+  monitor.recordSample(sample(0));
+  monitor.recordSample(sample(5));
+  assert.equal(monitor.getAlert(start + 9_999), null);
+  monitor.recordSample(sample(10));
+  const dryAlert = monitor.getAlert(start + 10_000);
+  assert.ok(dryAlert);
+  assert.equal(dryAlert.kind, "dry-soil");
+  assert.match(BuildAlertEmail(dryAlert).text, /ít nhất 10 giây/);
+
+  monitor.recordOnline(start + 10_000);
+  assert.equal(monitor.getAlert(start + 20_000), null);
+  const signalAlert = monitor.getAlert(start + 20_001);
+  assert.ok(signalAlert);
+  assert.equal(signalAlert.kind, "signal-lost");
+  assert.match(BuildAlertEmail(signalAlert).text, /hơn 10 giây/);
+});
+
+test("a new demo outage sends again even while the normal cooldown is active", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: start });
+  const connection = UserModel.db;
+  const readyState = Object.getOwnPropertyDescriptor(connection, "readyState");
+  Object.defineProperty(connection, "readyState", { configurable: true, get: () => 1 });
+  t.after(() => {
+    if (readyState) Object.defineProperty(connection, "readyState", readyState);
+    else Reflect.deleteProperty(connection, "readyState");
+  });
+  const email = "user@example.test";
+  const cursor = async function* () { yield { email }; };
+  const query = { select: () => query, lean: () => query, maxTimeMS: () => query, cursor };
+  t.mock.method(UserModel, "find", () => query);
+
+  const reserved = new Set([JSON.stringify([deviceId, "signal-lost", email])]);
+  t.mock.method(mongoose.model("email_alert_delivery"), "updateOne", async (filter) => {
+    if (reserved.has(filter._id)) {
+      throw new mongoose.mongo.MongoServerError({ code: 11000, message: "duplicate" });
+    }
+    reserved.add(filter._id);
+  });
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
+  const monitor = StartGardenEmailAlerts(deviceId, { ...brevoEnv, EMAIL_ALERT_DEMO: "1" });
+  assert.ok(monitor);
+  const advance = async (milliseconds: number) => {
+    t.mock.timers.tick(milliseconds);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+
+  await advance(11_000);
+  assert.equal(fetch.mock.callCount(), 1);
+
+  await advance(2_000);
+  assert.equal(fetch.mock.callCount(), 1);
+
+  monitor.recordOnline();
+  await advance(11_000);
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 // Giả lập HTTP Brevo để kiểm tra người nhận, nội dung và giờ Việt Nam.

@@ -1,9 +1,11 @@
 import type { TelemetryData } from "../infos/telemetry.js";
 
-// Mốc cảnh báo gồm đất dưới 35% trong 5 phút, im lặng hơn 60 giây và khoảng cách mẫu tối đa 15 giây.
+// Mặc định, cảnh báo khi đất dưới 35% trong 5 phút hoặc thiết bị im lặng hơn 60 giây.
 export const DRY_SOIL_THRESHOLD = 35;
-const DRY_DURATION_MS = 5 * 60_000;
-const SIGNAL_TIMEOUT_MS = 60_000;
+const DEFAULT_ALERT_TIMING = {
+  dryDurationMs: 5 * 60_000,
+  signalTimeoutMs: 60_000,
+};
 const MAX_SAMPLE_GAP_MS = 15_000;
 
 // Mô tả loại cảnh báo, thiết bị, thời gian và số đo gần nhất để soạn thư.
@@ -12,6 +14,7 @@ export interface GardenAlert {
   deviceId: string;
   since: number;
   detectedAt: number;
+  thresholdMs: number;
   sample: TelemetryData | null;
 }
 
@@ -20,7 +23,11 @@ export class GardenAlertMonitor {
   private latestSample: TelemetryData | null = null;
   private drySince: number | null = null;
 
-  constructor(private readonly deviceId: string, private lastSignalAt = Date.now()) {}
+  constructor(
+    private readonly deviceId: string,
+    private lastSignalAt = Date.now(),
+    private readonly timing: Readonly<typeof DEFAULT_ALERT_TIMING> = DEFAULT_ALERT_TIMING,
+  ) {}
 
   recordSample = (sample: TelemetryData): void => {
     // Đọc timestamp của mẫu và bỏ mẫu đến trước tín hiệu mới nhất.
@@ -51,17 +58,18 @@ export class GardenAlertMonitor {
   getAlert(now = Date.now()): GardenAlert | null {
     const details = { deviceId: this.deviceId, detectedAt: now, sample: this.latestSample };
     const silence = now - this.lastSignalAt;
-    // Ưu tiên báo mất tín hiệu khi đã im lặng hơn 60 giây.
-    if (silence > SIGNAL_TIMEOUT_MS) {
-      return { ...details, kind: "signal-lost", since: this.lastSignalAt };
+    const { dryDurationMs, signalTimeoutMs } = this.timing;
+    // Ưu tiên báo mất tín hiệu khi thời gian im lặng vượt ngưỡng.
+    if (silence > signalTimeoutMs) {
+      return { ...details, kind: "signal-lost", since: this.lastSignalAt, thresholdMs: signalTimeoutMs };
     }
 
-    // Vấn đáp — Báo đất khô khi các mẫu dưới ngưỡng kéo dài đủ 5 phút và mẫu gần nhất còn mới.
+    // Vấn đáp — Báo đất khô khi chuỗi mẫu kéo dài đủ thời gian và mẫu gần nhất còn mới.
     if (
       this.drySince !== null && silence <= MAX_SAMPLE_GAP_MS &&
-      this.lastSignalAt - this.drySince >= DRY_DURATION_MS
+      this.lastSignalAt - this.drySince >= dryDurationMs
     ) {
-      return { ...details, kind: "dry-soil", since: this.drySince };
+      return { ...details, kind: "dry-soil", since: this.drySince, thresholdMs: dryDurationMs };
     }
 
     return null;

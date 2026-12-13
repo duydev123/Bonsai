@@ -7,6 +7,7 @@ import { DRY_SOIL_THRESHOLD, GardenAlertMonitor, type GardenAlert } from "./gard
 // Giãn cách gửi 30 phút cho cùng người nhận, thiết bị và loại cảnh báo. Lỗi tạm thời có thể thử lại sau một phút.
 const COOLDOWN_MS = 30 * 60_000;
 const RETRY_INTERVAL_MS = 60_000;
+const DEMO_ALERT_DURATION_MS = 10_000;
 
 // Lưu thời điểm thử gửi tiếp theo trong MongoDB, dùng tính duy nhất của _id để giữ lượt gửi.
 const deliverySchema = new mongoose.Schema({
@@ -32,9 +33,11 @@ const reading = new Intl.NumberFormat("vi-VN", {
 export const BuildAlertEmail = (alert: GardenAlert): Omit<AlertEmail, "to"> => {
   const drySoil = alert.kind === "dry-soil";
   const subject = drySoil ? "[Smart Garden] Cảnh báo đất khô" : "[Smart Garden] Thiết bị mất tín hiệu";
+  const seconds = alert.thresholdMs / 1_000;
+  const dryDuration = seconds % 60 === 0 ? `${seconds / 60} phút` : `${seconds} giây`;
   const reason = drySoil
-    ? `Độ ẩm đất dưới ${DRY_SOIL_THRESHOLD}% liên tục ít nhất 5 phút, từ ${dateTime.format(alert.since)}.`
-    : "Backend không nhận được tín hiệu từ thiết bị trong hơn 60 giây.";
+    ? `Độ ẩm đất dưới ${DRY_SOIL_THRESHOLD}% liên tục ít nhất ${dryDuration}, từ ${dateTime.format(alert.since)}.`
+    : `Backend không nhận được tín hiệu từ thiết bị trong hơn ${seconds} giây.`;
   const lines = [
     reason,
     `Thiết bị: ${alert.deviceId}`,
@@ -74,7 +77,7 @@ const reserveDelivery = async (id: string, now: number): Promise<Date | null> =>
 };
 
 // Gửi cùng nội dung đến từng địa chỉ đã đăng ký.
-export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert): Promise<void> => {
+export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert, demoMode = false): Promise<void> => {
   let accepted = 0;
   const message = BuildAlertEmail(alert);
   // Chỉ lấy trường email và duyệt con trỏ MongoDB từng tài khoản.
@@ -84,7 +87,9 @@ export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert):
     // Chuẩn hóa email và tạo khóa theo thiết bị, loại cảnh báo và người nhận.
     const email = user.email.trim().toLowerCase();
     if (!email) continue;
-    const id = JSON.stringify([alert.deviceId, alert.kind, email]);
+    const recipientKey = [alert.deviceId, alert.kind, email];
+    // Mỗi đợt demo có lượt gửi riêng để có thể thử lại ngay sau khi thiết bị hồi phục.
+    const id = JSON.stringify(demoMode ? [...recipientKey, alert.since] : recipientKey);
     // Bỏ qua người nhận đang trong thời gian giãn cách.
     const reservedUntil = await reserveDelivery(id, Date.now());
     if (!reservedUntil) continue;
@@ -119,29 +124,37 @@ export const SendAlertToUsers = async (sender: EmailSender, alert: GardenAlert):
 };
 
 // Khởi tạo cảnh báo khi có cấu hình Gmail hoặc Brevo hợp lệ.
-export const StartGardenEmailAlerts = (deviceId: string): GardenAlertMonitor | null => {
-  const sender = GetAlertEmailSender();
+export const StartGardenEmailAlerts = (deviceId: string, env = process.env): GardenAlertMonitor | null => {
+  const sender = GetAlertEmailSender(env);
   if (!sender) return null;
   logger.info("EMAIL", `Đã bật cảnh báo qua ${sender.name}.`);
 
-  const monitor = new GardenAlertMonitor(deviceId);
-  const nextCheck = { "dry-soil": 0, "signal-lost": 0 };
+  const demoMode = env.EMAIL_ALERT_DEMO === "1";
+  const monitor = demoMode
+    ? new GardenAlertMonitor(deviceId, Date.now(), {
+        dryDurationMs: DEMO_ALERT_DURATION_MS,
+        signalTimeoutMs: DEMO_ALERT_DURATION_MS,
+      })
+    : new GardenAlertMonitor(deviceId);
+  if (demoMode) logger.info("EMAIL", `Chế độ demo: ngưỡng đất khô và mất tín hiệu là ${DEMO_ALERT_DURATION_MS / 1_000} giây.`);
+  const nextCheck = new Map<GardenAlert["kind"], { since: number; at: number }>();
   let sending = false;
 
   // Kiểm tra mỗi giây khi MongoDB sẵn sàng và chưa có đợt gửi đang chạy.
   setInterval(() => {
     if (sending || UserModel.db.readyState !== 1) return;
     const now = Date.now();
-    // Lấy cảnh báo hiện tại và tôn trọng thời gian chờ riêng của từng loại.
     const alert = monitor.getAlert(now);
-    if (!alert || now < nextCheck[alert.kind]) return;
+    if (!alert) return;
+    const check = nextCheck.get(alert.kind);
+    if (check && now < check.at && (!demoMode || check.since === alert.since)) return;
 
     sending = true;
-    void SendAlertToUsers(sender, alert)
+    void SendAlertToUsers(sender, alert, demoMode)
       .catch(() => logger.error("EMAIL", "Không truy cập được danh sách người nhận hoặc trạng thái gửi trong MongoDB."))
       // Sau mỗi đợt, đặt thời điểm kiểm tra lại và cho phép đợt tiếp theo.
       .finally(() => {
-        nextCheck[alert.kind] = Date.now() + RETRY_INTERVAL_MS;
+        nextCheck.set(alert.kind, { since: alert.since, at: Date.now() + RETRY_INTERVAL_MS });
         sending = false;
       });
   }, 1_000).unref();
