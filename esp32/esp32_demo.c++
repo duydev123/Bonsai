@@ -4,7 +4,7 @@
 #include <esp_timer.h>
 
 // ===== CẤU HÌNH =====
-// Wi-Fi và MQTT broker (Wokwi đổi WIFI_SSID thành "Wokwi-GUEST")
+// Wi-Fi và MQTT broker 
 const char* WIFI_SSID = "CirkitWifi";
 const char* WIFI_PASS = "";
 const char* MQTT_HOST = "broker.emqx.io";
