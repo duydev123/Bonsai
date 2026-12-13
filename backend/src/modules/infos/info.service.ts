@@ -1,54 +1,68 @@
 import infoModel from "./info.model.js";
 import { AppError } from "../../utils/ErrorHandler.js";
-import { BuildChartPipeline, CHART_RANGES, ValidSensorSampleMatch } from "./info.chart.js";
-import type { ChartHistory, ChartQuery, Info } from "./info.types.js";
-import { NormalizeTelemetry, TelemetryToRecord, type TelemetryData } from "./telemetry.js";
+import type { ChartHistory, TelemetryData } from "./info.types.js";
 
-// Lưu mẫu từ REST API theo tên trường temperature và moisture.
-export const SaveInfoService = async (data: Info) => {
-  return await infoModel.create({
-    temperature: data.temperature,
-    moisture: data.moisture,
-  });
+// Cửa sổ biểu đồ 30 phút gần nhất, gom trung bình mỗi 1 phút
+const CHART_DURATION_MS = 30 * 60 * 1000;
+const CHART_BUCKET_MS = 60 * 1000;
+
+// Phân tích chuỗi CSV "nhiệt_độ,độ_ẩm_đất" từ ESP32 và kiểm tra giá trị hợp lệ
+export const ParseTelemetryPayload = (raw: string): TelemetryData | null => {
+  const parts = raw.trim().split(",").map((part) => part.trim());
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+
+  const temperatureC = Number(parts[0]);
+  const humidityPercent = Number(parts[1]);
+  if (
+    !Number.isFinite(temperatureC) ||
+    !Number.isFinite(humidityPercent) ||
+    humidityPercent < 0 ||
+    humidityPercent > 100
+  ) {
+    return null;
+  }
+
+  return {
+    temperatureC,
+    humidityPercent,
+    updatedAt: new Date().toISOString(),
+  };
 };
 
-// Lấy số đo mới nhất trước, giới hạn số bản ghi trả về.
-export const GetLatestInfoService = async (limit: number = 20) => {
-  return await infoModel.find().sort({ createdAt: -1 }).limit(limit);
-};
-
-// Vấn đáp — Lưu mẫu MQTT đã chuẩn hóa vào MongoDB qua TelemetryToRecord.
+// Lưu một mẫu số đo cảm biến vào MongoDB
 export const SaveTelemetryService = async (sample: TelemetryData) => {
-  // Báo lỗi ngay nếu MongoDB chưa kết nối.
   if (infoModel.db.readyState !== 1) {
     throw new AppError("Chưa kết nối cơ sở dữ liệu để lưu số đo", 503);
   }
-  return await infoModel.create(TelemetryToRecord(sample));
+
+  const recordedAt = new Date(sample.updatedAt);
+  return await infoModel.create({
+    temperature: sample.temperatureC,
+    moisture: sample.humidityPercent,
+    createdAt: recordedAt,
+    updatedAt: recordedAt,
+  });
 };
 
-// Tìm mẫu hợp lệ gần nhất để phục hồi snapshot sau khi kết nối lại MongoDB.
+// Lấy mẫu số đo mới nhất trong MongoDB để khôi phục trạng thái khi server khởi động
 export const GetLatestTelemetryService = async (): Promise<TelemetryData | null> => {
   if (infoModel.db.readyState !== 1) return null;
-  const [record] = await infoModel.aggregate<{
-    temperature: number;
-    moisture: number;
-    createdAt: Date;
-  }>([
-    // Loại mẫu có thời gian trong tương lai trước khi lấy bản ghi mới nhất.
-    { $match: { createdAt: { $lte: new Date() } } },
-    ValidSensorSampleMatch,
-    { $sort: { createdAt: -1 } },
-    { $limit: 1 },
-    { $project: { _id: 0, temperature: 1, moisture: 1, createdAt: 1 } },
-  ], { maxTimeMS: 10_000 });
-  // Đổi trường trong MongoDB về định dạng Socket.IO và giữ createdAt làm timestamp.
-  return record ? NormalizeTelemetry({
+
+  const record = await infoModel
+    .findOne()
+    .sort({ createdAt: -1 })
+    .select({ temperature: 1, moisture: 1, createdAt: 1, _id: 0 })
+    .lean<{ temperature: number; moisture: number; createdAt: Date }>();
+
+  if (!record) return null;
+
+  return {
     temperatureC: record.temperature,
     humidityPercent: record.moisture,
-  }, record.createdAt) : null;
+    updatedAt: record.createdAt.toISOString(),
+  };
 };
 
-// Cấu trúc dữ liệu một nhóm thời gian trả về từ pipeline.
 interface ChartBucket {
   timestamp: Date;
   lastSampleAt: Date;
@@ -57,24 +71,42 @@ interface ChartBucket {
   sampleCount: number;
 }
 
-// Lấy lịch sử đã gom nhóm cho biểu đồ.
+// Gom trung bình nhiệt độ và độ ẩm đất theo từng phút trong 30 phút gần nhất để vẽ biểu đồ
 export const GetChartHistoryService = async (
-  query: ChartQuery,
   now = new Date(),
 ): Promise<ChartHistory> => {
   if (infoModel.db.readyState !== 1) {
     throw new AppError("Chưa kết nối cơ sở dữ liệu. Vui lòng thử tải lịch sử sau.", 503);
   }
 
-  // Chọn độ rộng nhóm và căn đầu cửa sổ về mốc bắt đầu nhóm.
-  const { durationMs, bucketMs } = CHART_RANGES[query.range];
-  const from = new Date(Math.floor((now.getTime() - durationMs) / bucketMs) * bucketMs);
-  // Chạy pipeline với giới hạn thời gian truy vấn 10 giây.
-  const buckets = await infoModel.aggregate<ChartBucket>(
-    BuildChartPipeline(from, now, bucketMs),
-    { maxTimeMS: 10_000 },
+  const from = new Date(
+    Math.floor((now.getTime() - CHART_DURATION_MS) / CHART_BUCKET_MS) * CHART_BUCKET_MS,
   );
-  // Chuyển từng nhóm thành một điểm có timestamp ISO và số mẫu.
+
+  const buckets = await infoModel.aggregate<ChartBucket>([
+    { $match: { createdAt: { $gte: from, $lte: now } } },
+    {
+      $group: {
+        _id: { $floor: { $divide: [{ $toLong: "$createdAt" }, CHART_BUCKET_MS] } },
+        lastSampleAt: { $max: "$createdAt" },
+        temperature: { $avg: "$temperature" },
+        moisture: { $avg: "$moisture" },
+        sampleCount: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+    {
+      $project: {
+        _id: 0,
+        timestamp: { $toDate: { $multiply: ["$_id", CHART_BUCKET_MS] } },
+        lastSampleAt: 1,
+        temperature: 1,
+        moisture: 1,
+        sampleCount: 1,
+      },
+    },
+  ]);
+
   const points = buckets.map((bucket) => ({
     timestamp: bucket.timestamp.toISOString(),
     temperature: bucket.temperature,
@@ -83,12 +115,11 @@ export const GetChartHistoryService = async (
   }));
 
   return {
-    ...query,
+    range: "30m",
     from: from.toISOString(),
     to: now.toISOString(),
-    bucketMs,
+    bucketMs: CHART_BUCKET_MS,
     points,
-    // Tính tổng số mẫu và lấy thời điểm mẫu cuối của nhóm mới nhất.
     sampleCount: points.reduce((total, point) => total + point.sampleCount, 0),
     lastRecordedAt: buckets.at(-1)?.lastSampleAt.toISOString() ?? null,
   };

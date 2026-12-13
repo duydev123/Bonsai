@@ -1,14 +1,14 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Sprout, LogOut, User } from "lucide-react";
-import { useAuthStore } from "../store/auth.store";
+import { useAuthStore } from "../store";
 
-// Thanh điều hướng trên trang quản lý, lấy tên tài khoản và thao tác đăng xuất từ store.
+// Thanh điều hướng hiển thị tên ứng dụng, tài khoản hiện tại và nút đăng xuất
 const Navbar: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
 
-  // Xóa phiên qua store rồi điều hướng về trang đăng nhập.
+  // Xóa phiên đăng nhập và chuyển về trang /login
   const handleLogout = () => {
     logout();
     navigate("/login");
@@ -29,7 +29,6 @@ const Navbar: React.FC = () => {
           </span>
         </Link>
 
-        {/* Chỉ hiển thị tên và nút đăng xuất khi store có tài khoản. */}
         {user && (
           <div className="flex items-center gap-2.5">
             <div className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-neutral-100/80 border border-neutral-200/60 inset-well text-sm md:text-[15px] font-medium text-neutral-700">

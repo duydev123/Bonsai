@@ -6,12 +6,12 @@ import type {
   AuthUser,
   LoginPayload,
   RegisterPayload,
-} from "../types/auth";
+} from "../types";
 
-// Khóa localStorage dành cho JWT của phiên đăng nhập.
+// Khóa lưu JWT trong localStorage
 export const TOKEN_KEY = "smart_garden_token";
 
-// Đọc JWT và xóa các giá trị rỗng hoặc chuỗi undefined/null bị lưu trước đó.
+// Đọc JWT từ localStorage và xóa nếu giá trị không hợp lệ
 export const getStoredToken = (): string | null => {
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token || token === "undefined" || token === "null") {
@@ -21,12 +21,11 @@ export const getStoredToken = (): string | null => {
   return token;
 };
 
-// Tạo Axios client riêng cho nhóm API tài khoản.
+// Axios client cho nhóm API tài khoản, tự động gắn Bearer token
 const api = axios.create({
   baseURL: AUTH_API_URL,
 });
 
-// Gắn Bearer token vào yêu cầu tài khoản nếu trình duyệt có phiên đã lưu.
 api.interceptors.request.use((config) => {
   const token = getStoredToken();
   if (token) {
@@ -35,7 +34,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Kiểm tra phản hồi đăng nhập/đăng ký có cả JWT và dữ liệu tài khoản.
+// Kiểm tra và trích xuất cặp { user, token } từ phản hồi đăng nhập/đăng ký
 const extractAuthData = (res: ApiResponse<AuthData>): AuthData => {
   const authData = res.data;
   if (!authData?.token || !authData?.user) {
@@ -46,13 +45,13 @@ const extractAuthData = (res: ApiResponse<AuthData>): AuthData => {
   return authData;
 };
 
-// Gửi email và mật khẩu tới POST /api/users/login.
+// Gọi API đăng nhập POST /api/users/login
 export const loginApi = async (payload: LoginPayload): Promise<AuthData> => {
   const { data } = await api.post<ApiResponse<AuthData>>("/login", payload);
   return extractAuthData(data);
 };
 
-// Gửi tên, email và mật khẩu tới POST /api/users/register.
+// Gọi API đăng ký POST /api/users/register
 export const registerApi = async (
   payload: RegisterPayload,
 ): Promise<AuthData> => {
@@ -60,7 +59,7 @@ export const registerApi = async (
   return extractAuthData(data);
 };
 
-// Lấy tài khoản của phiên hiện tại từ GET /api/users/auth.
+// Gọi API xác thực phiên GET /api/users/auth
 export const checkAuthApi = async (): Promise<AuthUser> => {
   const { data } = await api.get<ApiResponse<AuthUser>>("/auth");
   if (!data.data) {

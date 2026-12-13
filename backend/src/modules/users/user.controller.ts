@@ -4,9 +4,7 @@ import {
   LoginService,
   RegisterService,
 } from "./user.service.js";
-import { CatchAsync } from "../../utils/CatchAsync.js";
-import { SendResponse } from "../../utils/SendResponse.js";
-import { AppError } from "../../utils/ErrorHandler.js";
+import { AppError, CatchAsync, SendResponse } from "../../utils/index.js";
 import type { UserLogin, UserRegister } from "./types.js";
 
 // Nhận dữ liệu đăng ký, chuyển service xử lý và trả HTTP 201.
