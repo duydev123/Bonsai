@@ -26,15 +26,17 @@ const int PUMP_PIN = 27;
 const int SOIL_DRY_RAW = 0;
 const int SOIL_WET_RAW = 4095;
 
-// Chu kỳ lấy mẫu, thử kết nối lại và giới hạn thời gian bơm
+// Chu kỳ lấy mẫu, thử kết nối lại, thời gian bơm (10s) và ngưỡng độ ẩm (35% - 55%)
 const unsigned long long SAMPLE_MS     = 5000;
 const unsigned long long MQTT_RETRY_MS = 5000;
 const unsigned long long WIFI_RETRY_MS = 10000;
 const unsigned long long COOLDOWN_MS   = 30000;
-const int DEFAULT_PUMP_RUN_SEC         = 10;
+const unsigned long long PUMP_RUN_MS   = 10000;
+const int THRESHOLD_LOW                = 35;
+const int THRESHOLD_HIGH               = 55;
 
 // ===== TRẠNG THÁI =====
-// Đối tượng kết nối và biến trạng thái bơm, chế độ, ngưỡng độ ẩm
+// Đối tượng kết nối và biến trạng thái bơm, chế độ
 WiFiClient   wifiClient;
 PubSubClient mqtt(wifiClient);
 DHTesp       dht;
@@ -42,7 +44,6 @@ DHTesp       dht;
 String clientId;
 bool pumpOn = false, pumpStoppedOnce = false, autoMode = false;
 unsigned long long pumpStartedMs = 0, pumpStoppedMs = 0;
-int pumpMaxRunSec = DEFAULT_PUMP_RUN_SEC, thresholdLow = 35, thresholdHigh = 55;
 
 // ===== TIỆN ÍCH =====
 // Lấy thời gian hiện tại của ESP32 (ms)
@@ -87,26 +88,26 @@ void setPump(bool turnOn) {
   publishPumpState();
 }
 
-// Chế độ MANUAL: chỉ tự tắt bơm khi chạy đủ thời gian tối đa
+// Chế độ MANUAL: chỉ tự tắt bơm sau 10 giây
 void runManualMode(unsigned long long now) {
-  if (pumpOn && now >= pumpStartedMs && (now - pumpStartedMs >= (unsigned long long)pumpMaxRunSec * 1000ULL)) {
-    Serial.printf("[MANUAL] Bom du %ds -> tat\n", pumpMaxRunSec);
+  if (pumpOn && now >= pumpStartedMs && (now - pumpStartedMs >= PUMP_RUN_MS)) {
+    Serial.println("[MANUAL] Bom du 10s -> tat");
     setPump(false);
   }
 }
 
 // Chế độ AUTO: tự động bật/tắt bơm theo ngưỡng độ ẩm đất và thời gian nghỉ
 void runAutoMode(float soil, unsigned long long now) {
-  if (pumpOn && now >= pumpStartedMs && (now - pumpStartedMs >= (unsigned long long)pumpMaxRunSec * 1000ULL)) {
-    Serial.printf("[AUTO] Bom du %ds -> nghi\n", pumpMaxRunSec);
+  if (pumpOn && now >= pumpStartedMs && (now - pumpStartedMs >= PUMP_RUN_MS)) {
+    Serial.println("[AUTO] Bom du 10s -> nghi");
     setPump(false);
     return;
   }
 
   bool cooledDown = !pumpStoppedOnce || (now >= pumpStoppedMs && (now - pumpStoppedMs >= COOLDOWN_MS));
-  if (!pumpOn && soil < thresholdLow && cooledDown) {
+  if (!pumpOn && soil < THRESHOLD_LOW && cooledDown) {
     setPump(true);
-  } else if (pumpOn && soil > thresholdHigh) {
+  } else if (pumpOn && soil > THRESHOLD_HIGH) {
     setPump(false);
   }
 }
@@ -114,16 +115,10 @@ void runAutoMode(float soil, unsigned long long now) {
 // ===== MQTT & KẾT NỐI =====
 // Xử lý lệnh bật/tắt bơm từ web (luôn chuyển sang MANUAL)
 void handlePumpCommand(const String &msg) {
-  int c = msg.indexOf(',');
-  String cmd = (c < 0) ? msg : msg.substring(0, c);
-  pumpMaxRunSec = (c >= 0)
-    ? constrain(msg.substring(c + 1).toInt(), 1, 300)
-    : DEFAULT_PUMP_RUN_SEC;
-
-  if (cmd != "ON" && cmd != "OFF") return;
+  if (msg != "ON" && msg != "OFF") return;
 
   autoMode = false;
-  if (cmd == "ON") {
+  if (msg == "ON") {
     if (pumpOn) {
       pumpStartedMs = nowMs();
       publishPumpState();
@@ -136,25 +131,13 @@ void handlePumpCommand(const String &msg) {
   }
 }
 
-// Xử lý lệnh đổi chế độ AUTO/MANUAL và cập nhật cặp ngưỡng độ ẩm nếu có
+// Xử lý lệnh đổi chế độ AUTO/MANUAL từ web
 void handleModeCommand(const String &msg) {
-  int c1 = msg.indexOf(',');
-  int c2 = (c1 < 0) ? -1 : msg.indexOf(',', c1 + 1);
-  String mode = (c1 < 0) ? msg : msg.substring(0, c1);
-
-  if (mode == "AUTO")        autoMode = true;
-  else if (mode == "MANUAL") autoMode = false;
+  if (msg == "AUTO")        autoMode = true;
+  else if (msg == "MANUAL") autoMode = false;
   else return;
 
-  if (c1 >= 0 && c2 >= 0) {
-    int low  = msg.substring(c1 + 1, c2).toInt();
-    int high = msg.substring(c2 + 1).toInt();
-    if (low >= 0 && high <= 100 && low < high) {
-      thresholdLow  = low;
-      thresholdHigh = high;
-    }
-  }
-  Serial.printf("[CHIP] %s (%d-%d%%)\n", autoMode ? "AUTO" : "MANUAL", thresholdLow, thresholdHigh);
+  Serial.printf("[CHIP] Che do %s\n", autoMode ? "AUTO" : "MANUAL");
   publishPumpState();
 }
 
