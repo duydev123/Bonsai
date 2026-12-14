@@ -1,0 +1,486 @@
+% !TEX program = xelatex
+% Tên PDF khi nộp: 20_24127264_24127355_FINAL.PDF
+% Biên dịch khuyên dùng: XeLaTeX (hoặc trên Overleaf: Menu -> Compiler -> XeLaTeX)
+\documentclass[12pt,a4paper]{article}
+
+% ===== FONT TIMES NEW ROMAN & TIẾNG VIỆT =====
+\usepackage{iftex}
+\ifTUTeX
+  \usepackage{fontspec}
+  \setmainfont{Times New Roman}
+  \usepackage{polyglossia}
+  \setdefaultlanguage{vietnamese}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage[vietnamese]{babel}
+  \usepackage{newtxtext,newtxmath}
+\fi
+
+% ===== KHỔ GIẤY A4, LỀ & GIÃN DÒNG 1.5 =====
+\usepackage[a4paper, top=25mm, bottom=25mm, left=25mm, right=22mm, headheight=20pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.5}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+% ===== MÀU SẮC ĐƠN SẮC HỌC THUẬT, BẢNG BIỂU & ĐỒ HỌA =====
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{ragged2e}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{tablehead}{HTML}{F2F2F2}
+\definecolor{softbox}{HTML}{FAFAFA}
+\definecolor{softborder}{HTML}{CCCCCC}
+\definecolor{mutedgray}{HTML}{555555}
+
+% ===== TIÊU ĐỀ MỤC (ĐEN ĐẬM, GỌN GÀNG NHƯ MẪU) =====
+\titleformat{\section}
+  {\normalfont\fontsize{16}{20}\selectfont\bfseries\color{black}}
+  {}
+  {0pt}
+  {}
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+
+\titleformat{\subsection}
+  {\normalfont\fontsize{13.5}{17}\selectfont\bfseries\color{black}}
+  {}
+  {0pt}
+  {}
+\titlespacing*{\subsection}{0pt}{12pt}{6pt}
+
+% ===== HEADER IN NGHIÊNG CÓ KẺ DÒNG & SỐ TRANG CĂN GIỮA =====
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\fontsize{10}{12}\selectfont\textit{Báo cáo đồ án Vật lý cho Công nghệ Thông tin — Nhóm 20}}
+\fancyhead[R]{\fontsize{10}{12}\selectfont\textit{Smart Garden}}
+\fancyfoot[C]{\fontsize{11}{13}\selectfont\thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% ===== ĐỊNH DẠNG BẢNG (ĐỦ VIỀN ĐEN, NỀN HEADER XÁM NHẠT) =====
+\renewcommand{\arraystretch}{1.35}
+\setlength{\tabcolsep}{6pt}
+\setlength{\arrayrulewidth}{0.65pt}
+\arrayrulecolor{black}
+
+\captionsetup{
+  font={normalsize},
+  labelfont={normalfont},
+  justification=centering,
+  skip=8pt
+}
+
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\Centering\arraybackslash}p{#1}}
+
+% Khung ảnh mảnh màu xám nhạt
+\newcommand{\framedimage}[2]{%
+  \setlength{\fboxsep}{1.5pt}%
+  \setlength{\fboxrule}{0.5pt}%
+  \fcolorbox{softborder}{white}{\includegraphics[#1]{#2}}%
+}
+
+% Đường kẻ chia mục đặc trưng trang bìa (vạch xám mảnh + thanh đen ngắn ở giữa)
+\newcommand{\coverdivider}{%
+  \begin{tikzpicture}
+    \draw[color=gray!45, line width=0.5pt] (-5.2,0) -- (5.2,0);
+    \draw[color=black, line width=1.4pt] (-1.4,0) -- (1.4,0);
+  \end{tikzpicture}%
+}
+
+\begin{document}
+
+% =========================================================================
+% TRANG BÌA (VIỀN ĐÔI ĐEN + NGOẶC GÓC ĐẬM + HÌNH THOI 4 GÓC)
+% =========================================================================
+\begin{titlepage}
+  \thispagestyle{empty}
+
+  \begin{tikzpicture}[remember picture, overlay]
+    % Khung ngoài và khung trong màu đen
+    \draw[color=black, line width=1pt]
+      ($(current page.north west)+(12.5mm,-12.5mm)$)
+      rectangle
+      ($(current page.south east)+(-12.5mm,12.5mm)$);
+
+    \draw[color=black, line width=0.45pt]
+      ($(current page.north west)+(14.2mm,-14.2mm)$)
+      rectangle
+      ($(current page.south east)+(-14.2mm,14.2mm)$);
+
+    % Thanh đen đậm ở giữa cạnh trên và cạnh dưới
+    \draw[color=black, line width=2.2pt]
+      ($(current page.north)+(-24mm,-12.5mm)$) --
+      ($(current page.north)+(24mm,-12.5mm)$);
+    \draw[color=black, line width=2.2pt]
+      ($(current page.south)+(-24mm,12.5mm)$) --
+      ($(current page.south)+(24mm,12.5mm)$);
+
+    % Ngoặc góc đậm phía ngoài 4 góc
+    \draw[color=black, line width=2pt]
+      ($(current page.north west)+(11mm,-21mm)$) --
+      ($(current page.north west)+(11mm,-11mm)$) --
+      ($(current page.north west)+(21mm,-11mm)$);
+    \draw[color=black, line width=2pt]
+      ($(current page.north east)+(-11mm,-21mm)$) --
+      ($(current page.north east)+(-11mm,-11mm)$) --
+      ($(current page.north east)+(-21mm,-11mm)$);
+    \draw[color=black, line width=2pt]
+      ($(current page.south west)+(11mm,21mm)$) --
+      ($(current page.south west)+(11mm,11mm)$) --
+      ($(current page.south west)+(21mm,11mm)$);
+    \draw[color=black, line width=2pt]
+      ($(current page.south east)+(-11mm,21mm)$) --
+      ($(current page.south east)+(-11mm,11mm)$) --
+      ($(current page.south east)+(-21mm,11mm)$);
+
+    % Hình thoi nhỏ trang trí tại 4 góc trong
+    \foreach \pt in {
+      {($(current page.north west)+(16.5mm,-16.5mm)$)},
+      {($(current page.north east)+(-16.5mm,-16.5mm)$)},
+      {($(current page.south west)+(16.5mm,16.5mm)$)},
+      {($(current page.south east)+(-16.5mm,16.5mm)$)}
+    } {
+      \draw[color=black, line width=0.5pt]
+        \pt ++(0,1.6mm) -- ++(1.6mm,-1.6mm) -- ++(-1.6mm,-1.6mm) -- ++(-1.6mm,1.6mm) -- cycle;
+      \fill[black] \pt circle (0.45mm);
+    }
+  \end{tikzpicture}
+
+  \begin{center}
+    \vspace*{6mm}
+
+    % Thông tin trường & khoa (nếu có logo HCMUS, bỏ comment dòng dưới để chèn)
+    % \includegraphics[width=3.6cm]{images/logo-hcmus.png}\\[6mm]
+    {\fontsize{12.5}{16}\selectfont ĐẠI HỌC QUỐC GIA TP. HỒ CHÍ MINH\par}
+    {\fontsize{13.5}{17}\selectfont\bfseries TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\par}
+    {\fontsize{12.5}{16}\selectfont\bfseries KHOA CÔNG NGHỆ THÔNG TIN\par}
+
+    \vspace{12mm}
+
+    % Tiêu đề chính & tên môn học
+    {\fontsize{23}{28}\selectfont\bfseries BÁO CÁO ĐỒ ÁN CUỐI KỲ\par}
+    \vspace{4mm}
+    {\fontsize{15.5}{20}\selectfont\bfseries Môn: Vật lý cho Công nghệ Thông tin\par}
+
+    \vspace{8mm}
+    \coverdivider
+    \vspace{8mm}
+
+    % Tên đề tài (không đóng hộp, căn giữa, đậm nét như mẫu)
+    {\setstretch{1.4}
+      \fontsize{16}{22}\selectfont\bfseries
+      HỆ THỐNG GIÁM SÁT ĐỘ ẨM\\
+      VÀ TƯỚI CÂY TỰ ĐỘNG QUA WEB\par
+    }
+
+    \vspace{8mm}
+    \coverdivider
+    \vspace{10mm}
+
+    % Tên nhóm & lớp
+    {\fontsize{14}{18}\selectfont\bfseries Nhóm: 20 \quad · \quad Lớp: 24C08\par}
+
+    \vfill
+
+    % Khối 2 cột mở (không kẻ khung) cho Thành viên nhóm & Giảng viên hướng dẫn
+    \begin{minipage}[t]{0.47\textwidth}
+      \setstretch{1.55}
+      \raggedright
+      {\fontsize{12}{15}\selectfont\bfseries Thành viên nhóm\par}
+      \vspace{2mm}
+      {\fontsize{11.5}{15}\selectfont
+        24127264 - Trần Thái Vỹ\\
+        24127355 - Tiêu Đại Duỹ\par
+      }
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.47\textwidth}
+      \setstretch{1.55}
+      \raggedright
+      {\fontsize{12}{15}\selectfont\bfseries Giảng viên hướng dẫn:\par}
+      \vspace{2mm}
+      {\fontsize{11.5}{15}\selectfont
+        Bùi Thanh Lâm\\
+        Cao Xuân Nam\\
+        Đặng Hoài Thương\par
+      }
+    \end{minipage}
+
+    \vfill
+
+    % Địa điểm & năm học
+    {\fontsize{11}{14}\selectfont\color{mutedgray} TP. Hồ Chí Minh, Học kỳ 1 — năm học 2026–2027\par}
+
+    \vspace*{2mm}
+  \end{center}
+\end{titlepage}
+
+% =========================================================================
+% MỤC 2.2: DANH SÁCH CÁC CHỨC NĂNG CÓ TRONG SẢN PHẨM
+% =========================================================================
+\setcounter{page}{1}
+
+\section*{2.2. Danh sách các chức năng có trong sản phẩm}
+
+Hệ thống dùng ESP32 để thu thập số đo và điều khiển bơm. ESP32 và máy chủ trao đổi qua MQTT. Máy chủ Node.js/Express dùng Socket.IO để chuyển số đo và trạng thái đến website React, đồng thời cung cấp REST API để xác thực người dùng và truy vấn lịch sử trong MongoDB.
+
+\subsection*{Chức năng căn bản}
+
+{\fontsize{10.5}{14}\selectfont
+\begin{longtable}{|L{1.1cm}|L{6.8cm}|L{2.3cm}|L{4.1cm}|}
+  \hline
+  \rowcolor{tablehead}
+  \textbf{ID} &
+  \textbf{Thông tin chức năng và thiết bị} &
+  \textbf{Sinh viên thực hiện} &
+  \textbf{So với thuyết minh} \\
+  \hline
+  \endfirsthead
+
+  \hline
+  \rowcolor{tablehead}
+  \textbf{ID} &
+  \textbf{Thông tin chức năng và thiết bị} &
+  \textbf{Sinh viên thực hiện} &
+  \textbf{So với thuyết minh} \\
+  \hline
+  \endhead
+
+  \hline
+  \endfoot
+
+  CN01 &
+  \textbf{Đo và hiển thị độ ẩm đất.} Firmware bản thật đọc tín hiệu analog từ cảm biến MKE-S13 trên GPIO34, lấy trung bình 10 lần đọc ADC rồi quy đổi về 0–100\% theo hai mốc khô/ướt trong cấu hình. ESP32 lấy mẫu mỗi 5 giây và gửi qua MQTT khi nhiệt độ đọc được hợp lệ và đã kết nối. Máy chủ phát số đo và thời điểm cập nhật lên web qua Socket.IO. &
+  Trần Thái Vỹ &
+  Giữ chức năng. Bản demo dùng biến trở để mô phỏng tín hiệu analog. Firmware bản thật giữ cấu hình cho MKE-S13. \\
+  \hline
+
+  CN02 &
+  \textbf{Bật/tắt bơm và tưới tự động.} Thiết kế dùng bơm chìm DC 3–6 V và module MOSFET MKE-M06. Nút trên web gửi lệnh qua Socket.IO → máy chủ → MQTT → ESP32, điều khiển GPIO27. ESP32 gửi lại trạng thái logic của đầu ra và chế độ. AUTO chạy tại ESP32, bật dưới 35\%, tắt khi vượt 55\% hoặc hết thời lượng mặc định 10 giây và nghỉ ít nhất 30 giây trước khi bật lại. Lệnh bật/tắt từ web chuyển về MANUAL. &
+  Tiêu Đại Duỹ &
+  Giữ bật/tắt và AUTO/MANUAL. Website cập nhật trạng thái ngay khi gửi lệnh rồi đồng bộ theo phản hồi ESP32. Cơ chế mã yêu cầu, chờ xác nhận và báo quá hạn chưa có trong mã hiện tại. \\
+\end{longtable}
+}
+
+\newpage
+\subsection*{Chức năng nâng cao}
+
+{\fontsize{10.5}{14}\selectfont
+\begin{longtable}{|L{1.1cm}|L{6.8cm}|L{2.3cm}|L{4.1cm}|}
+  \hline
+  \rowcolor{tablehead}
+  \textbf{ID} &
+  \textbf{Thông tin chức năng và thiết bị/dịch vụ} &
+  \textbf{Sinh viên thực hiện} &
+  \textbf{So với thuyết minh} \\
+  \hline
+  \endfirsthead
+
+  \hline
+  \rowcolor{tablehead}
+  \textbf{ID} &
+  \textbf{Thông tin chức năng và thiết bị/dịch vụ} &
+  \textbf{Sinh viên thực hiện} &
+  \textbf{So với thuyết minh} \\
+  \hline
+  \endhead
+
+  \hline
+  \endfoot
+
+  CN03 &
+  \textbf{Đo nhiệt độ môi trường} (C.2, mục 2). Cảm biến nhiệt độ độc lập nối GPIO21. Firmware bản thật cấu hình DHT11, bản demo cấu hình DHT22. ESP32 gửi nhiệt độ cùng độ ẩm đất, máy chủ nhận qua MQTT và phát lên web qua Socket.IO. &
+  Trần Thái Vỹ &
+  \textbf{Cập nhật thiết bị.} Mã bản thật dùng DHT11 thay cho MKE-S11 DHT20 qua I\textsuperscript{2}C đã đề xuất. \\
+  \hline
+
+  CN04 &
+  \textbf{Lưu số đo theo thời gian} (C.2, mục 4). MongoDB lưu từng mẫu nhiệt độ, độ ẩm đất và dấu thời gian do máy chủ gán lúc nhận. Máy chủ có thể đọc lại mẫu mới nhất từ cơ sở dữ liệu khi khởi động. &
+  Tiêu Đại Duỹ &
+  Giữ lưu số đo theo thời gian. Trạng thái bơm và chế độ được giữ trong RAM. Chưa có lịch sử điều khiển trong MongoDB. \\
+  \hline
+
+  CN05 &
+  \textbf{Hiển thị lịch sử cảm biến} (C.2, mục 5). REST API đọc MongoDB, gom các mẫu theo từng phút và tính trung bình nhiệt độ, độ ẩm đất. Website vẽ hai đường bằng Chart.js và tải lại lịch sử khi máy chủ báo có mẫu đã lưu hoặc sau mỗi 15 giây. &
+  Trần Thái Vỹ &
+  Giữ biểu đồ hai đại lượng. Giao diện hiển thị cố định 30 phút gần nhất. \\
+  \hline
+
+  CN06 &
+  \textbf{Gửi email cảnh báo} (C.2, mục 7). Máy chủ theo dõi đất dưới 35\% liên tục ít nhất 5 phút hoặc không nhận số đo hợp lệ hay tín hiệu \texttt{online} mới trong hơn 60 giây. Nodemailer gửi qua Gmail SMTP đến email đã đăng ký, với thời gian giãn cách 30 phút theo người nhận và loại cảnh báo. Cấu hình demo có thể rút các mốc xuống 10 giây. &
+  Trần Thái Vỹ &
+  \textbf{Cập nhật dịch vụ.} Dùng Gmail SMTP thay Brevo Transactional Email và giữ hai điều kiện cảnh báo. \\
+  \hline
+
+  CN07 &
+  \textbf{Đăng ký, đăng nhập và xác thực} (C.2, mục 9). Website dùng REST API để đăng ký và đăng nhập. MongoDB lưu tài khoản và bản băm mật khẩu bcrypt. JWT dùng để kiểm tra phiên và bảo vệ API lịch sử. &
+  Tiêu Đại Duỹ &
+  Giữ đăng ký, đăng nhập và lưu tài khoản trong MongoDB. Website và API lịch sử có kiểm tra phiên. Kênh Socket.IO điều khiển chưa kiểm tra JWT. \\
+  \hline
+
+  CN08 &
+  \textbf{Website quản lý tự xây dựng} (C.2, mục 10). Nhóm xây dựng giao diện React, máy chủ Node.js/Express, tích hợp Socket.IO, MQTT và MongoDB để giám sát, xem lịch sử và điều khiển. &
+  Tiêu Đại Duỹ &
+  Giữ phương án tự xây dựng website. \\
+\end{longtable}
+}
+
+Danh sách giữ đủ CN01–CN08 và phân công theo mục 3.2 của thuyết minh. CN03 và CN06 thay thiết bị hoặc dịch vụ so với thuyết minh. Bảng ghi rõ các khác biệt về phạm vi ở CN02, CN04, CN05 và CN07 để đối chiếu với giới hạn cập nhật tối đa một chức năng của đề bài.
+
+% =========================================================================
+% MỤC 2.3: ẢNH CHỤP SẢN PHẨM
+% =========================================================================
+\newpage
+\section*{2.3. Ảnh chụp sản phẩm}
+
+Hệ thống phần cứng thực tế được đóng gói trong hộp bảo vệ nắp trong suốt nhằm cố định vi điều khiển, breadboard và mạch đóng/ngắt, đồng thời đưa các đầu đo cảm biến và máy bơm ra ngoài để thuận tiện lắp đặt và vận hành.
+
+\begin{figure}[H]
+  \centering
+  \framedimage{width=0.65\textwidth, height=92mm, keepaspectratio}{images/san-pham-tong-the.jpg}
+  \caption*{Hình 1: Tổng thể sản phẩm thực tế gồm hộp mạch điều khiển, cảm biến nhiệt độ DHT11, cảm biến độ ẩm đất MKE-S13, máy bơm chìm mini DC và bộ nguồn Adapter.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=58mm, keepaspectratio}{images/esp32.jpg}
+    \caption*{Hình 2: Vi điều khiển ESP32-S xử lý số đo, kết nối Wi-Fi/MQTT và điều khiển bơm.}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=58mm, keepaspectratio}{images/cam-bien-dat-mke-s13.jpg}
+    \caption*{Hình 3: Cảm biến độ ẩm đất điện dung MKE-S13 nối chân analog GPIO34 (CN01).}
+  \end{minipage}
+\end{figure}
+
+\newpage
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=74mm, keepaspectratio}{images/cam-bien-dht11.jpg}
+    \caption*{Hình 4: Cảm biến nhiệt độ DHT11 gắn ngoài thành hộp nối GPIO21 (CN03) và giắc nguồn DC.}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=74mm, keepaspectratio}{images/module-mosfet-mke-m06.jpg}
+    \caption*{Hình 5: Module đóng/ngắt MOSFET MKE-M06 nhận lệnh từ GPIO27 (CN02).}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=74mm, keepaspectratio}{images/may-bom-dc.jpg}
+    \caption*{Hình 6: Máy bơm chìm mini DC 3–6 V thực hiện tưới cây (CN02).}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=74mm, keepaspectratio}{images/nguon-adapter.jpg}
+    \caption*{Hình 7: Bộ nguồn Adapter DC cấp điện cho hộp mạch điều khiển và máy bơm.}
+  \end{minipage}
+\end{figure}
+
+% =========================================================================
+% MỤC 2.4: ẢNH CHỤP WEBSITE
+% =========================================================================
+\newpage
+\section*{2.4. Ảnh chụp website}
+
+Ảnh chụp từ website chạy cục bộ. Bảng điều khiển hiển thị số đo và lịch sử minh họa.
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=66mm, keepaspectratio}{images/dang-nhap.png}
+    \caption*{Hình 8: Đăng nhập bằng email và mật khẩu (CN07).}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedimage{width=\linewidth, height=66mm, keepaspectratio}{images/dang-ky.png}
+    \caption*{Hình 9: Đăng ký bằng tên người dùng, email và mật khẩu (CN07).}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \framedimage{width=0.96\textwidth, height=104mm, keepaspectratio}{images/giam-sat.png}
+  \caption*{Hình 10: Bảng điều khiển Smart Garden (CN08). Cột trái hiển thị trạng thái kết nối, nhiệt độ (CN03), độ ẩm đất (CN01) và điều khiển bơm (CN02). Cột phải hiển thị biểu đồ lịch sử (CN05).}
+\end{figure}
+
+% =========================================================================
+% MỤC 2.5: ĐIỂM ĐỒ ÁN DO SINH VIÊN TỰ ĐÁNH GIÁ
+% =========================================================================
+\newpage
+\section*{2.5. Điểm đồ án do sinh viên tự đánh giá}
+
+Điểm dưới đây là mức tự đánh giá dự kiến theo chức năng và phân công trong mã nguồn. Điều kiện nghiệm thu gồm trình diễn đầy đủ luồng căn bản, xác nhận triển khai lưu trữ trên cloud cho các mục C.2.4–5, và xác nhận email đến hộp thư người nhận cho mục C.2.7.
+
+\vspace{4pt}
+{\fontsize{10.5}{14}\selectfont
+\begin{table}[H]
+  \centering
+  \setlength{\tabcolsep}{4.5pt}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{|C{0.9cm}|L{3.3cm}|C{1.7cm}|C{1.8cm}|C{1.7cm}|C{1.7cm}|C{2.4cm}|}
+    \hline
+    \rowcolor{tablehead}
+    \textbf{STT} &
+    \textbf{Tên thành viên} &
+    \textbf{Điểm cơ bản} &
+    \textbf{Điểm nâng cao} &
+    \textbf{Điểm làm nhóm} &
+    \textbf{Điểm báo cáo} &
+    \textbf{Tổng trước hệ số K} \\
+    \hline
+    1 & Trần Thái Vỹ & 4,0 & 4,0 & 1,0 & 1,0 & \textbf{10,0} \\
+    \hline
+    2 & Tiêu Đại Duỹ & 4,0 & 4,0 & 1,0 & 1,0 & \textbf{10,0} \\
+    \hline
+  \end{tabular}
+\end{table}
+}
+
+\begin{itemize}[leftmargin=18pt, itemsep=4pt]
+  \item \textbf{Trần Thái Vỹ} phụ trách CN01 (4,0 điểm cơ bản) và CN03, CN05, CN06 (1,5 + 1,5 + 1,0 = 4,0 điểm nâng cao).
+  \item \textbf{Tiêu Đại Duỹ} phụ trách CN02 (4,0 điểm cơ bản) và CN04, CN07, CN08 (1,5 + 1,5 + 2,0 = 5,0 điểm nâng cao, giới hạn còn 4,0 theo quy định).
+  \item Firmware, backend và frontend nằm trong cùng một dự án. Điểm đồ án được tính bằng tổng trong bảng nhân hệ số K do giảng viên xác định khi vấn đáp. Bảng chưa tính điểm cộng vào điểm tổng kết dành cho sản phẩm thật.
+\end{itemize}
+
+\vspace{8pt}
+\begin{tikzpicture}
+  \node[
+    draw=softborder,
+    line width=0.6pt,
+    fill=softbox,
+    inner sep=10pt,
+    text width=0.955\textwidth,
+    align=left
+  ] {
+    {\fontsize{10.5}{14}\selectfont
+      \textbf{Tài liệu đối chiếu:} \textit{Yêu cầu báo cáo cuối kỳ} (mục 2.1–2.5), \textit{Quy định đồ án cuối kỳ} (mục A, C và D), \textit{Thuyết minh dự án} nhóm 20 (mục 1 và mục 3.2–4.1) và mã nguồn tại commit \texttt{925c89e} (thư mục \texttt{esp32/}, \texttt{backend/src/} và \texttt{frontend/src/}).
+    }
+  };
+\end{tikzpicture}
+
+\end{document}
