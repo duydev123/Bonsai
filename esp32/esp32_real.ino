@@ -5,8 +5,8 @@
 
 // ===== CẤU HÌNH =====
 // Wi-Fi 2.4GHz và MQTT broker 
-const char* WIFI_SSID = "CirkitWifi";
-const char* WIFI_PASS = "";
+const char* WIFI_SSID = "Tran Thai Vy";
+const char* WIFI_PASS = "0393989763";
 const char* MQTT_HOST = "broker.emqx.io";
 const int   MQTT_PORT = 1883;
 
